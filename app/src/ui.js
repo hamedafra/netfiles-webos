@@ -111,9 +111,8 @@ function setSel(root, el) {
   all.forEach((x) => x.classList.remove('sel'));
   if (!el) return;
   el.classList.add('sel');
-  if (el.tagName === 'INPUT') {
-    if (document.activeElement !== el) el.focus();
-  } else if (document.activeElement && document.activeElement.tagName === 'INPUT') {
+  // Only highlight: the on-screen keyboard opens when OK is pressed on a field.
+  if (document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement !== el) {
     document.activeElement.blur();
   }
   if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
@@ -146,19 +145,23 @@ function moveSel(root, keyCode) {
 // Generic form dialog. fields: [{key,label,value,type,ltr,options:[{v,l}]}]; buttons: [{id,label,primary,danger}]
 export function dialog(opts) {
   return new Promise((resolve) => {
-    const el = h('<div class="shade"><div class="dialog"></div></div>');
+    const el = h('<div class="shade"><div class="dialog' + (opts.wide ? ' wide' : '') + '"></div></div>');
     const box = el.firstChild;
     let html = '<h2>' + esc(opts.title) + '</h2>';
     if (opts.text) html += '<p>' + esc(opts.text) + '</p>';
     if (opts.html) html += opts.html;
+    let open = false;
     for (const f of opts.fields || []) {
-      html += '<div class="field" data-key="' + f.key + '"><label>' + esc(f.label) + '</label>';
+      if (f.pair === 'start') { html += '<div class="field-row">'; open = true; }
+      html += '<div class="field" data-key="' + f.key + '"' + (f.grow ? ' style="flex:' + f.grow + '"' : '') + '><label>' + esc(f.label) + '</label>';
       if (f.options) {
         html += '<div class="opt">' + f.options.map((o) => '<div class="chip f' + (o.v === f.value ? ' on' : '') + '" data-v="' + esc(o.v) + '">' + esc(o.l) + '</div>').join('') + '</div>';
       } else {
-        html += '<input class="f' + (f.ltr ? ' ltr' : '') + '" type="' + (f.type || 'text') + '" value="' + esc(f.value || '') + '" autocomplete="off" autocapitalize="off" spellcheck="false">';
+        html += '<input class="f' + (f.ltr ? ' ltr' : '') + '" type="' + (f.type || 'text') + '" value="' + esc(f.value || '') + '"' +
+          (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + ' autocomplete="off" autocapitalize="off" spellcheck="false">';
       }
       html += '</div>';
+      if (f.pair === 'end' && open) { html += '</div>'; open = false; }
     }
     html += '<div class="msg"></div><div class="buttons">' + (opts.buttons || []).map((b) =>
       '<div class="btn f' + (b.primary ? ' primary' : '') + (b.danger ? ' danger' : '') + '" data-id="' + b.id + '">' + esc(b.label) + '</div>').join('') + '</div>';
@@ -191,8 +194,8 @@ export function dialog(opts) {
         return;
       }
       if (el.tagName === 'INPUT') {
-        // Moving on from a text field: OK acts like "next".
-        moveSel(box, K.DOWN);
+        el.focus(); // opens the TV keyboard
+        try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) { /* password/number */ }
         return;
       }
       const id = el.getAttribute('data-id');
@@ -205,8 +208,15 @@ export function dialog(opts) {
     const layer = {
       el,
       onKey(e) {
+        const a = document.activeElement;
+        if (a && a.tagName === 'INPUT' && box.contains(a)) {
+          // Editing: Back closes the keyboard, OK/Down/Up finish and move on.
+          if (e.keyCode === K.BACK || e.keyCode === K.ESC) { a.blur(); return true; }
+          if (e.keyCode === K.OK || e.keyCode === K.DOWN) { a.blur(); moveSel(box, K.DOWN); return true; }
+          if (e.keyCode === K.UP) { a.blur(); moveSel(box, K.UP); return true; }
+          return false;
+        }
         if (isBack(e)) {
-          if (document.activeElement && document.activeElement.tagName === 'INPUT' && e.keyCode !== K.BACK && e.keyCode !== K.ESC) return false;
           ctl.close({ button: 'cancel', values: values() });
           return true;
         }
@@ -216,8 +226,6 @@ export function dialog(opts) {
           return true;
         }
         if ([K.UP, K.DOWN, K.LEFT, K.RIGHT].indexOf(e.keyCode) >= 0) {
-          const a = document.activeElement;
-          if (a && a.tagName === 'INPUT' && (e.keyCode === K.LEFT || e.keyCode === K.RIGHT)) return false;
           moveSel(box, e.keyCode);
           return true;
         }

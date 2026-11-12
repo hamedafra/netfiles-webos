@@ -1,6 +1,17 @@
 // UI strings (Persian default, English), number/date/size formatting.
 const STR = {
   fa: {
+    thisNetwork: 'در این شبکه',
+    scanNoneShort: 'دستگاهی پیدا نشد',
+    scanningShort: 'در حال جستجو…',
+    scanAgain: 'جستجوی دوباره',
+    connectTo: 'اتصال به {name}',
+    connect: 'اتصال',
+    connectGuest: 'ورود مهمان',
+    guest: 'مهمان',
+    needHost: 'آدرس سرور را وارد کنید',
+    saveAnyway: 'سرور در دسترس نیست. با این حال ذخیره شود؟',
+    optional: 'اختیاری',
     appName: 'نت‌فایلز',
     appSub: 'مدیریت فایل‌های شبکه',
     servers: 'سرورها',
@@ -45,8 +56,8 @@ const STR = {
     serverPort: 'پورت',
     serverUser: 'نام کاربری',
     serverPass: 'رمز عبور',
-    serverShare: 'پوشهٔ اشتراکی (اختیاری)',
-    guestHint: 'برای ورود مهمان، نام کاربری را خالی بگذارید یا guest بنویسید.',
+    serverShare: 'پوشهٔ اشتراکی',
+    guestHint: 'نام کاربری و رمز رایانه یا NAS را وارد کنید، یا «ورود مهمان» را بزنید.',
     addTitle: 'افزودن سرور SMB',
     editTitle: 'ویرایش سرور',
     scanning: 'در حال جستجوی سرورهای SMB در شبکه…',
@@ -123,6 +134,17 @@ const STR = {
     },
   },
   en: {
+    thisNetwork: 'This network',
+    scanNoneShort: 'No devices found',
+    scanningShort: 'Searching…',
+    scanAgain: 'Search again',
+    connectTo: 'Connect to {name}',
+    connect: 'Connect',
+    connectGuest: 'Guest',
+    guest: 'guest',
+    needHost: 'Enter the server address',
+    saveAnyway: 'The server is not reachable. Save anyway?',
+    optional: 'optional',
     appName: 'Netfiles',
     appSub: 'Network file manager',
     servers: 'Servers',
@@ -167,8 +189,8 @@ const STR = {
     serverPort: 'Port',
     serverUser: 'User name',
     serverPass: 'Password',
-    serverShare: 'Share (optional)',
-    guestHint: 'For guest access leave the user name empty or type guest.',
+    serverShare: 'Share',
+    guestHint: 'Enter the user name and password of the computer or NAS, or choose Guest.',
     addTitle: 'Add SMB server',
     editTitle: 'Edit server',
     scanning: 'Looking for SMB servers on the network…',
@@ -246,12 +268,12 @@ const STR = {
   },
 };
 
-let lang = 'fa';
-try { lang = localStorage.getItem('nf.lang') || 'fa'; } catch (e) { /* storage unavailable */ }
+let lang = 'en';
+try { lang = localStorage.getItem('nf.lang') || 'en'; } catch (e) { /* storage unavailable */ }
 
 export function getLang() { return lang; }
 export function setLang(l) {
-  lang = STR[l] ? l : 'fa';
+  lang = STR[l] ? l : 'en';
   try { localStorage.setItem('nf.lang', lang); } catch (e) { /* ignore */ }
   applyDocLang();
 }

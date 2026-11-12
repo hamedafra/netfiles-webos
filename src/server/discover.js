@@ -103,11 +103,12 @@ async function discover(opts) {
   const timeout = opts.timeout || 600;
   const found = new Map();
   const tasks = [];
-  for (const ip of localNets()) {
+  const own = localNets();
+  for (const ip of own) {
     const base = ip.split('.').slice(0, 3).join('.');
     for (let i = 1; i < 255; i++) {
       const host = base + '.' + i;
-      tasks.push(host);
+      if (own.indexOf(host) < 0 && tasks.indexOf(host) < 0) tasks.push(host);
     }
   }
   let idx = 0;

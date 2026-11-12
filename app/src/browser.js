@@ -35,6 +35,7 @@ const S = {
   error: null,
   loadSeq: 0,
   jobs: [],
+  net: { hosts: [], scanning: false, scanned: false, at: 0 },
 };
 
 function conn(id) {
@@ -51,37 +52,61 @@ function syncConnections() {
 }
 
 // ---------------- sidebar ----------------
+// Saved servers, then the devices found on this network, then actions.
+function foundHosts() {
+  const saved = new Set(S.conns.map((c) => c.host));
+  return S.net.hosts.filter((x) => !saved.has(x.host));
+}
+
 function sideItems() {
   const items = S.conns.map((c) => ({ type: 'conn', conn: c }));
-  items.push({ type: 'add' }, { type: 'find' }, { type: 'jobs' }, { type: 'settings' });
+  for (const x of foundHosts()) items.push({ type: 'found', host: x });
+  items.push({ type: 'rescan' }, { type: 'add' }, { type: 'jobs' }, { type: 'settings' });
   return items;
 }
 
 function renderSide() {
   const items = sideItems();
   if (S.sideSel >= items.length) S.sideSel = items.length - 1;
-  let html = '<div class="side-title">' + esc(t('servers')) + '</div>';
-  if (!S.conns.length) html += '<div class="side-title" style="padding-top:0">' + esc(t('noServers')) + '</div>';
+  let html = '';
+  if (S.conns.length) html += '<div class="side-title">' + esc(t('servers')) + '</div>';
+  let netTitle = false;
   items.forEach((it, i) => {
-    let ic, title, sub = '';
+    if ((it.type === 'found' || it.type === 'rescan') && !netTitle) {
+      netTitle = true;
+      html += '<div class="side-title">' + esc(t('thisNetwork')) + '</div>';
+      if (!S.net.scanning && S.net.scanned && !foundHosts().length) html += '<div class="side-title" style="padding-top:0">' + esc(t('scanNoneShort')) + '</div>';
+    }
+    if (it.type === 'add') html += '<div style="height:14px"></div>';
+    let ic, title, sub = '', extra = '', cls = '';
     if (it.type === 'conn') {
       ic = 'server';
-      title = it.conn.name || it.conn.host;
+      title = esc(it.conn.name || it.conn.host);
       sub = (it.conn.user ? it.conn.user + '@' : '') + it.conn.host + (it.conn.port && +it.conn.port !== 445 ? ':' + it.conn.port : '') + (it.conn.share ? '/' + it.conn.share : '');
-    } else if (it.type === 'add') { ic = 'plus'; title = t('addServer'); }
-    else if (it.type === 'find') { ic = 'search'; title = t('findServers'); }
+    } else if (it.type === 'found') {
+      ic = 'server';
+      cls = ' found';
+      title = esc(it.host.name || it.host.host);
+      sub = it.host.name ? it.host.host : '';
+    } else if (it.type === 'rescan') {
+      ic = 'search';
+      title = esc(S.net.scanning ? t('scanningShort') : t('scanAgain'));
+      if (S.net.scanning) extra = '<div class="spinner spin-sm"></div>';
+    } else if (it.type === 'add') { ic = 'plus'; title = esc(t('addServer')); }
     else if (it.type === 'jobs') {
       ic = 'transfer';
-      title = t('transfers');
+      title = esc(t('transfers'));
       const running = S.jobs.filter((j) => j.state === 'running' || j.state === 'queued').length;
       if (running) title += ' <span class="badge">' + num(running) + '</span>';
-    } else { ic = 'gear'; title = t('settings'); }
-    if (it.type === 'add') html += '<div style="height:18px"></div>';
+    } else { ic = 'gear'; title = esc(t('settings')); }
     const active = it.type === 'conn' && S.cur && S.cur.c === it.conn.id;
-    html += '<div class="side-item' + (i === S.sideSel ? ' sel' : '') + (active ? ' active' : '') + '" data-i="' + i + '">' + icon(ic, 'ic') +
-      '<div class="txt"><div class="t">' + (it.type === 'jobs' ? title : esc(title)) + '</div>' + (sub ? '<div class="s">' + esc(sub) + '</div>' : '') + '</div></div>';
+    html += '<div class="side-item' + cls + (i === S.sideSel ? ' sel' : '') + (active ? ' active' : '') + '" data-i="' + i + '">' + icon(ic, 'ic') +
+      '<div class="txt"><div class="t">' + title + '</div>' + (sub ? '<div class="s">' + esc(sub) + '</div>' : '') + '</div>' + extra + '</div>';
   });
-  $('side-list').innerHTML = html;
+  const list = $('side-list');
+  list.innerHTML = html;
+  const sel = list.querySelector('.side-item.sel');
+  if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
 }
 
 async function sideActivate(long) {
@@ -91,8 +116,9 @@ async function sideActivate(long) {
     if (long) return connMenu(it.conn);
     return openConn(it.conn);
   }
+  if (it.type === 'found') return editConn(null, { host: it.host.host, name: it.host.name || '' });
+  if (it.type === 'rescan') return scanNetwork();
   if (it.type === 'add') return editConn(null);
-  if (it.type === 'find') return findServers();
   if (it.type === 'jobs') return showJobs();
   if (it.type === 'settings') return settings();
 }
@@ -116,51 +142,59 @@ async function connMenu(c) {
 async function editConn(existing, preset) {
   const c = existing || Object.assign({ type: 'smb', port: 445 }, preset || {});
   const fields = [
-    { key: 'host', label: t('serverHost'), value: c.host || '', ltr: true },
-    { key: 'user', label: t('serverUser'), value: c.user || '', ltr: true },
-    { key: 'password', label: t('serverPass'), value: c.password || '', type: 'password', ltr: true },
-    { key: 'name', label: t('serverName'), value: c.name || '' },
-    { key: 'share', label: t('serverShare'), value: c.share || '', ltr: true },
-    { key: 'port', label: t('serverPort'), value: String(c.port || 445), ltr: true },
+    { key: 'host', label: t('serverHost'), value: c.host || '', ltr: true, pair: 'start', grow: 3, placeholder: '192.168.1.10' },
+    { key: 'port', label: t('serverPort'), value: String(c.port || 445), ltr: true, pair: 'end', grow: 1 },
+    { key: 'user', label: t('serverUser'), value: c.user || '', ltr: true, pair: 'start' },
+    { key: 'password', label: t('serverPass'), value: c.password || '', type: 'password', ltr: true, pair: 'end' },
+    { key: 'name', label: t('serverName'), value: c.name || '', pair: 'start', placeholder: t('optional') },
+    { key: 'share', label: t('serverShare'), value: c.share || '', ltr: true, pair: 'end', placeholder: t('optional') },
   ];
-  const toCfg = (v) => ({
+  const toCfg = (v, guest) => ({
     id: c.id || 'c' + Date.now().toString(36),
     type: 'smb',
     host: v.host.trim().replace(/^smb:\/\//i, '').replace(/^\\\\/, '').replace(/[\\/].*$/, ''),
     port: parseInt(v.port, 10) || 445,
-    user: v.user.trim().toLowerCase() === 'guest' ? '' : v.user.trim(),
-    password: v.password,
+    user: guest || v.user.trim().toLowerCase() === 'guest' ? '' : v.user.trim(),
+    password: guest ? '' : v.password,
     share: v.share.trim().replace(/^[\\/]+|[\\/]+$/g, ''),
     name: v.name.trim(),
   });
+  let guestChosen = false;
   const r = await dialog({
-    title: existing ? t('editTitle') : t('addTitle'),
-    html: '<p>' + esc(t('guestHint')) + '</p>',
+    title: existing ? t('editTitle') : preset && preset.host ? t('connectTo', { name: preset.name || preset.host }) : t('addTitle'),
+    html: '<p class="hint">' + esc(t('guestHint')) + '</p>',
+    wide: true,
     fields,
-    buttons: [{ id: 'save', label: t('save'), primary: true }, { id: 'test', label: t('test') }, { id: 'cancel', label: t('cancel') }],
+    focus: preset && preset.host && !existing ? 2 : 0,
+    buttons: [
+      { id: 'save', label: t('connect'), primary: true },
+      { id: 'guest', label: t('connectGuest') },
+      { id: 'test', label: t('test') },
+      { id: 'cancel', label: t('cancel') },
+    ],
     async onButton(id, ctl) {
       if (id === 'cancel') return true;
-      const cfg = toCfg(ctl.values());
-      if (!cfg.host) { ctl.setMsg(t('serverHost'), 'err'); return false; }
-      if (id === 'test' || id === 'save') {
-        ctl.setMsg(t('testing'));
-        try {
-          const res = await api.test(cfg);
-          ctl.setMsg(t('connectedOk') + ' — SMB ' + res.info.dialect + (res.info.guest ? ' (guest)' : '') + (res.info.encrypted ? ' 🔒' : ''), 'ok');
-          if (id === 'test') return false;
-        } catch (e) {
-          ctl.setMsg(errText(e), 'err');
-          if (id === 'test') return false;
-          // Saving is still allowed when the server is offline right now.
-          if (!(await confirmBox(t('save'), errText(e) + ' — ' + t('save') + '?'))) return false;
-        }
+      const guest = id === 'guest';
+      const cfg = toCfg(ctl.values(), guest);
+      if (!cfg.host) { ctl.setMsg(t('needHost'), 'err'); return false; }
+      ctl.setMsg(t('testing'));
+      try {
+        const res = await api.test(cfg);
+        ctl.setMsg(t('connectedOk') + ' — SMB ' + res.info.dialect + (res.info.guest ? ' (' + t('guest') + ')' : '') + (res.info.encrypted ? ' 🔒' : ''), 'ok');
+        if (id === 'test') return false;
+      } catch (e) {
+        ctl.setMsg(errText(e), 'err');
+        if (id === 'test' || e.code === 'EAUTH') return false;
+        // Saving is still allowed when the server is offline right now.
+        if (!(await confirmBox(t('saveAnyway'), errText(e)))) return false;
       }
+      guestChosen = guest;
       return true;
     },
   });
-  if (r.button !== 'save') return;
-  const cfg = toCfg(r.values);
-  if (!cfg.name) cfg.name = cfg.share ? cfg.share + ' — ' + cfg.host : cfg.host;
+  if (r.button !== 'save' && r.button !== 'guest') return;
+  const cfg = toCfg(r.values, guestChosen);
+  if (!cfg.name) cfg.name = (preset && preset.name) || (cfg.share ? cfg.share + ' — ' + cfg.host : cfg.host);
   const i = S.conns.findIndex((x) => x.id === cfg.id);
   if (i >= 0) S.conns[i] = cfg; else S.conns.push(cfg);
   await syncConnections().catch(() => {});
@@ -168,34 +202,19 @@ async function editConn(existing, preset) {
   openConn(cfg);
 }
 
-async function findServers() {
-  let done = false, waitCtl = null;
-  const wait = dialog({
-    title: t('findServers'),
-    html: '<div class="center" style="position:static;padding:30px 0"><div class="spinner"></div><div>' + esc(t('scanning')) + '</div></div>',
-    buttons: [{ id: 'cancel', label: t('cancel') }],
-    onOpen(ctl) { waitCtl = ctl; },
-  }).then((r) => { done = r.button !== 'scanned'; });
-  let hosts = [];
+// Looks for SMB servers on the TV's network. Runs when the app opens and when
+// it comes back to the foreground (at most once a minute), or on request.
+async function scanNetwork() {
+  if (S.net.scanning) return;
+  S.net.scanning = true;
+  renderSide();
   try {
-    hosts = (await api.discover()).hosts;
-  } catch (e) {
-    toast(errText(e), true);
-  }
-  if (done) return;
-  waitCtl.close({ button: 'scanned' });
-  await wait;
-  const known = new Set(S.conns.map((c) => c.host));
-  const items = hosts.map((x, i) => ({ id: String(i), label: (x.name ? x.name + '  ' : '') + x.host + (known.has(x.host) ? ' ✓' : ''), icon: 'server' }));
-  if (!items.length) {
-    await dialog({ title: t('findServers'), text: t('scanNone'), buttons: [{ id: 'add', label: t('addServer'), primary: true }, { id: 'cancel', label: t('close') }] })
-      .then((r) => { if (r.button === 'add') editConn(null); });
-    return;
-  }
-  const r = await menu(t('scanTitle'), items);
-  if (r === null) return;
-  const x = hosts[+r];
-  editConn(null, { host: x.host, name: x.name || '' });
+    S.net.hosts = (await api.discover()).hosts;
+  } catch (e) { /* keep the previous list */ }
+  S.net.scanning = false;
+  S.net.scanned = true;
+  S.net.at = Date.now();
+  renderSide();
 }
 
 async function settings() {
@@ -714,9 +733,13 @@ function bindPointer() {
 export function startBrowser() {
   setBase({ onKey });
   bindPointer();
-  if (S.conns.length) S.sideSel = 0;
+  S.sideSel = 0;
   render();
   refreshJobs();
+  scanNetwork();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - S.net.at > 60000) scanNetwork();
+  });
 }
 
 export function showFatal(msg) {

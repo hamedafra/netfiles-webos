@@ -278,3 +278,14 @@ html[dir='rtl'] .row .name { text-align: right; }
 html[dir='ltr'] .row .name { text-align: left; }
 .player video::-webkit-media-text-track-container { transition: transform .3s; }
 .player.osd-on video::-webkit-media-text-track-container { transform: translateY(-230px); }
+
+.dialog.wide { width: 1240px; }
+.field-row { display: flex; gap: 22px; }
+.field-row .field { flex: 1; min-width: 0; }
+.field input::placeholder { color: #5b6673; }
+.dialog .field input.f.sel { border-color: var(--focus); }
+.dialog .field input:focus { border-color: #fff !important; background: #0b0d11; }
+.dialog p.hint { font-size: 24px; margin: -8px 0 18px; }
+#side-list { overflow: hidden; }
+.side-item .spin-sm { width: 30px; height: 30px; border-width: 4px; flex: none; }
+.side-item.found .ic { color: #9aa6b3; }
