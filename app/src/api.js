@@ -107,7 +107,40 @@ async function rawCall(method, path, bodyObj, query) {
   return data;
 }
 
+// Streams search results (NDJSON). onMsg gets {item} / {scanned} / {done}.
+// Returns a function that cancels the search.
+export function searchStream(c, p, q, scope, onMsg, onError) {
+  let cancelled = false, reader = null;
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const u = base + '/api/search?c=' + encodeURIComponent(c) + '&p=' + encodeURIComponent(p) + '&q=' + encodeURIComponent(q) + '&scope=' + scope;
+  fetch(u, { headers: { 'X-Token': token }, signal: ctrl ? ctrl.signal : undefined }).then((res) => {
+    if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), { code: 'EIO' });
+    reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    const pump = () => reader.read().then((r) => {
+      if (cancelled) return;
+      if (r.done) return;
+      buf += dec.decode(r.value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 1);
+        if (line) { try { onMsg(JSON.parse(line)); } catch (e) { /* partial */ } }
+      }
+      return pump();
+    });
+    return pump();
+  }).catch((e) => { if (!cancelled && onError) onError(e); });
+  return () => {
+    cancelled = true;
+    if (ctrl) ctrl.abort();
+    else if (reader) reader.cancel().catch(() => {});
+  };
+}
+
 export const api = {
+  touch: (c, p) => call('POST', '/api/touch', { c, p }),
   setConnections: (connections) => { lastConnections = connections; return call('POST', '/api/connections', { connections }); },
   test: (connection) => call('POST', '/api/test', { connection }),
   list: (c, p) => call('GET', '/api/list', null, { c, p }),

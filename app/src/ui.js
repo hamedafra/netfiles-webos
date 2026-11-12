@@ -266,13 +266,18 @@ export function menu(title, items) {
   return new Promise((resolve) => {
     const el = h('<div class="shade"><div class="dialog menu"></div></div>');
     const box = el.firstChild;
-    box.innerHTML = (title ? '<h2>' + esc(title) + '</h2>' : '') + items.map((it, i) =>
-      '<div class="mi' + (it.disabled ? ' disabled' : '') + '" data-i="' + i + '">' + icon(it.icon || 'file') + '<span>' + esc(it.label) + '</span>' +
-      (it.checked ? '<span class="check">' + icon('check') + '</span>' : '') + '</div>').join('');
+    box.innerHTML = (title ? '<h2>' + esc(title) + '</h2>' : '') + '<div class="mi-list">' + items.map((it, i) =>
+      (it.sep ? '<div class="mi-sep"></div>' : '') +
+      '<div class="mi' + (it.disabled ? ' disabled' : '') + '" data-i="' + i + '">' + icon(it.icon || 'file') + '<span class="ml"><span>' + esc(it.label) + '</span>' +
+      (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</span>' +
+      (it.checked ? '<span class="check">' + icon('check') + '</span>' : '') + '</div>').join('') + '</div>';
     const rows = box.querySelectorAll('.mi');
     let sel = Math.max(0, items.findIndex((it) => !it.disabled && it.checked));
     if (items[sel] && items[sel].disabled) sel = items.findIndex((it) => !it.disabled);
-    const render = () => rows.forEach((r, i) => r.classList.toggle('sel', i === sel));
+    const render = () => {
+      rows.forEach((r, i) => r.classList.toggle('sel', i === sel));
+      if (rows[sel] && rows[sel].scrollIntoView) rows[sel].scrollIntoView({ block: 'nearest' });
+    };
     const step = (d) => {
       let i = sel;
       for (let n = 0; n < items.length; n++) {

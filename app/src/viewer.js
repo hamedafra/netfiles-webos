@@ -1,7 +1,6 @@
 // Photo slideshow viewer and plain-text viewer.
 import { api, fileUrl } from './api';
 import { t, num, errText } from './i18n';
-import { kindOf } from './icons';
 import { K, push, pop, h, esc, isBack, menu } from './ui';
 
 // Zoom: "fit" and "fill" follow the screen, "actual" is 100 %, "free" is any
@@ -15,8 +14,8 @@ function chZoomEnabled() {
 }
 
 export function openPhotos(opts) {
-  const list = opts.entries.filter((e) => kindOf(e) === 'image');
-  let index = Math.max(0, list.findIndex((e) => e.name === opts.entry.name));
+  const list = opts.items;
+  let index = opts.index || 0;
   const el = h('<div class="viewer"><div class="stage"><img alt="" draggable="false"></div><div class="center"><div class="spinner"></div></div>' +
     '<div class="zoom-badge" hidden></div><div class="cap"><span></span><span></span></div></div>');
   const img = el.querySelector('img');
@@ -108,7 +107,7 @@ export function openPhotos(opts) {
     spin.hidden = false;
     spin.innerHTML = '<div class="spinner"></div>';
     img.style.opacity = '0.3';
-    const src = fileUrl(opts.c, opts.dir + '/' + list[index].name);
+    const src = fileUrl(opts.c, list[index].path);
     img.onload = () => {
       spin.hidden = true;
       img.style.opacity = '1';
@@ -121,7 +120,7 @@ export function openPhotos(opts) {
       y = (H - nh * scale) / 2;
       apply(false);
       const next = list[(index + 1) % list.length];
-      if (next && list.length > 1) { preload = new Image(); preload.src = fileUrl(opts.c, opts.dir + '/' + next.name); }
+      if (next && list.length > 1) { preload = new Image(); preload.src = fileUrl(opts.c, next.path); }
     };
     img.onerror = () => {
       nw = nh = 0;
@@ -237,7 +236,7 @@ export function openText(opts) {
   const pre = el.querySelector('pre');
   const box = el.querySelector('.textview');
   pre.textContent = t('loading');
-  api.text(opts.c, opts.dir + '/' + opts.entry.name).then((r) => { pre.textContent = r.text; }, (e) => { pre.textContent = errText(e); });
+  api.text(opts.c, opts.path).then((r) => { pre.textContent = r.text; }, (e) => { pre.textContent = errText(e); });
   const layer = {
     el,
     onKey(e) {

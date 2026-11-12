@@ -123,6 +123,54 @@ function create(opts) {
     rs.pipe(res);
   }
 
+  // Recursive name search, streamed as NDJSON so results show up while the
+  // walk is still running. Stops when the client disconnects.
+  function norm(x) {
+    return String(x || '').toLowerCase().replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9').replace(/\u200c/g, '');
+  }
+  async function search(req, res, q) {
+    const be = getBackend(q.c);
+    const needle = norm(q.q).trim();
+    const start = q.scope === 'all' ? '/' : (q.p || '/');
+    const max = Math.min(+q.max || 2000, 5000);
+    res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+    let closed = false;
+    res.on('close', () => { closed = true; });
+    const line = (o) => { if (!closed) res.write(JSON.stringify(o) + '\n'); };
+    if (!needle) { line({ done: true, scanned: 0 }); return res.end(); }
+    const queue = [start];
+    let found = 0, scanned = 0, active = 0, lastProgress = Date.now();
+    await new Promise((resolve) => {
+      const pump = () => {
+        if (closed || found >= max) { if (!active) resolve(); return; }
+        if (!queue.length && !active) { resolve(); return; }
+        while (active < 4 && queue.length) {
+          const dir = queue.shift();
+          active++;
+          be.list(dir).then((entries) => {
+            scanned++;
+            for (const e of entries) {
+              if (e.isShare && e.hidden) continue;
+              const path = (dir === '/' ? '' : dir) + '/' + e.name;
+              if (e.isDirectory && !(e.hidden && e.name.charAt(0) === '.')) queue.push(path);
+              if (found < max && norm(e.name).indexOf(needle) >= 0) {
+                found++;
+                line({ item: { name: e.name, dir: dir, path, isDirectory: e.isDirectory, isShare: e.isShare, size: e.size, mtime: e.mtime, hidden: e.hidden } });
+              }
+            }
+          }, () => { scanned++; }).then(() => {
+            active--;
+            if (Date.now() - lastProgress > 500) { lastProgress = Date.now(); line({ scanned, queued: queue.length }); }
+            pump();
+          });
+        }
+      };
+      pump();
+    });
+    line({ done: true, scanned, truncated: found >= max });
+    res.end();
+  }
+
   async function handle(req, res) {
     const u = url.parse(req.url, true);
     const q = u.query;
@@ -213,6 +261,14 @@ function create(opts) {
       case 'POST /api/jobs/clear':
         jobs.clear();
         return send(res, 200, { ok: true });
+      case 'GET /api/search':
+        return search(req, res, q);
+      case 'POST /api/touch': {
+        const b = await body(req);
+        const w = await getBackend(b.c).openWrite(b.p, false);
+        await w.close();
+        return send(res, 200, { ok: true });
+      }
       case 'GET /api/discover':
         return send(res, 200, { hosts: await discover() });
       default:
