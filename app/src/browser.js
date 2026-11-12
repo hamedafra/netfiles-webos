@@ -910,7 +910,7 @@ function crumbs() {
   if (!S.cur) return '';
   const c = conn(S.cur.c);
   const parts = S.cur.path.split('/').filter(Boolean);
-  const sep = '<span class="sep">' + (isRtl() ? '‹' : '›') + '</span>';
+  const sep = '<span class="sep">' + '›' + '</span>';
   return '<bdi class="host">' + esc(c ? c.name : '') + '</bdi>' + parts.map((p) => sep + '<bdi>' + esc(p) + '</bdi>').join('');
 }
 

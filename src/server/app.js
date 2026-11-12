@@ -32,6 +32,8 @@ function create(opts) {
   const updatedConfigs = new Map(); // id -> cfg with new tokens, picked up by the app
 
   function makeBackend(cfg) {
+    // Desktop demo mode can map a connection onto a local folder.
+    if (opts.backendFor) { const b = opts.backendFor(cfg); if (b) return b; }
     const load = BACKENDS[cfg.type || 'smb'];
     if (!load) throw Object.assign(new Error('Unsupported type ' + cfg.type), { code: 'EBADREQ' });
     const B = load();
