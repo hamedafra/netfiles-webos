@@ -275,10 +275,10 @@ function create(opts) {
         return send(res, 200, { google: oauth.configured('google'), onedrive: oauth.configured('onedrive'), dropbox: oauth.configured('dropbox') });
       case 'POST /api/link/start': {
         const b = await body(req);
-        return send(res, 200, await linker.start(b.provider));
+        return send(res, 200, await linker.start(b.provider, { keys: b.keys, askKeys: !!b.askKeys }));
       }
       case 'GET /api/link/wait':
-        return send(res, 200, await linker.wait(q.id, Math.min(+q.ms || 25000, 50000)));
+        return send(res, 200, await linker.wait(q.id, Math.min(+q.ms || 25000, 50000), q.seen === '1'));
       case 'POST /api/link/cancel': {
         const b = await body(req);
         linker.cancel(b.id);

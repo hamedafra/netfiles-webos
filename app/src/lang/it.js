@@ -1,4 +1,8 @@
 export default {
+  cloudOwnKey: 'Usa la mia chiave app',
+  cloudKeySteps: 'Inquadra questo codice con il telefono (stessa rete Wi-Fi). Inserisci lì la tua chiave app, poi accedi:',
+  forgetKeys: 'Dimentica le mie chiavi app cloud',
+  forgetKeysConfirm: 'I nuovi accessi al cloud useranno di nuovo le chiavi integrate. I server già aggiunti continuano a funzionare.',
   p_gdrive: 'File nel tuo Google Drive',
   p_onedrive: 'Microsoft OneDrive',
   p_dropbox: 'Dropbox',

@@ -347,45 +347,64 @@ function qrSvg(text) {
 }
 
 // OAuth sign-in: OneDrive shows a device code; Google Drive and Dropbox show a
-// QR code for a sign-in page served by the TV on the home network.
-async function cloudSignIn(type, existing) {
+// QR code for a sign-in page served by the TV on the home network. Without a
+// built-in app key (or on request) that page first asks for the user's own key.
+async function cloudSignIn(type, existing, ownKey) {
   const provider = CLOUD[type];
   const name = (PROTOCOLS.find((p) => p.id === type) || {}).label;
   let ready = {};
   try { ready = await api.cloud(); } catch (e) { /* older service */ }
-  if (!ready[provider]) {
-    await dialog({ title: t('cloudTitle', { p: name }), text: t('cloudNoKey', { p: name }), buttons: [{ id: 'ok', label: t('ok'), primary: true }] });
-    return;
-  }
+  const saved = (load('nf.cloudKeys', {}) || {})[provider];
+  const opts = {};
+  if (ownKey || (!ready[provider] && !saved)) opts.askKeys = true;
+  else if (saved) opts.keys = saved;
   let link;
-  try { link = await api.linkStart(provider); } catch (e) { toast(errText(e), true); return; }
-  let body;
-  if (link.mode === 'device') {
-    body = '<div class="link-box"><div class="qr">' + qrSvg(link.verificationUri) + '</div><div class="link-txt"><p>' + esc(t('cloudDeviceSteps')) + '</p>' +
-      '<div class="link-url">' + esc(link.verificationUri.replace(/^https?:\/\//, '')) + '</div><div class="link-code">' + esc(link.userCode) + '</div></div></div>';
-  } else {
-    body = '<div class="link-box"><div class="qr">' + qrSvg(link.url) + '</div><div class="link-txt"><p>' + esc(t('cloudPhoneSteps')) + '</p>' +
-      '<div class="link-url">' + esc(link.url) + '</div><p class="hint">' + esc(t('cloudPhoneHint')) + '</p></div></div>';
-  }
-  let result = null;
+  try { link = await api.linkStart(provider, opts); } catch (e) { toast(errText(e), true); return; }
+
+  const deviceHtml = (info) => '<div class="link-box"><div class="qr">' + qrSvg(info.verificationUri) + '</div><div class="link-txt"><p>' + esc(t('cloudDeviceSteps')) + '</p>' +
+    '<div class="link-url">' + esc(info.verificationUri.replace(/^https?:\/\//, '')) + '</div><div class="link-code">' + esc(info.userCode) + '</div></div></div>';
+  const phoneHtml = () => '<div class="link-box"><div class="qr">' + qrSvg(link.url) + '</div><div class="link-txt"><p>' + esc(t(link.askKeys ? 'cloudKeySteps' : 'cloudPhoneSteps')) + '</p>' +
+    '<div class="link-url">' + esc(link.url) + '</div><p class="hint">' + esc(t('cloudPhoneHint')) + '</p></div></div>';
+  let result = null, switchToOwn = false;
+  const buttons = [{ id: 'cancel', label: t('cancel') }];
+  if (!opts.askKeys) buttons.push({ id: 'own', label: t('cloudOwnKey') });
   await dialog({
     title: t('cloudTitle', { p: name }),
-    html: body + '<div class="msg">' + esc(t('cloudWaiting')) + '</div>',
+    html: '<div class="link-area">' + (link.mode === 'device' ? deviceHtml(link) : phoneHtml()) + '</div><div class="msg">' + esc(t('cloudWaiting')) + '</div>',
     wide: true,
-    buttons: [{ id: 'cancel', label: t('cancel') }],
+    buttons,
+    onButton(id) {
+      if (id === 'own') switchToOwn = true;
+      return true;
+    },
     onOpen(ctl) {
       (async () => {
+        let seen = link.mode === 'device';
         for (;;) {
           let r;
-          try { r = await api.linkWait(link.id); } catch (e) { r = { state: 'error', error: e }; }
+          try { r = await api.linkWait(link.id, seen); } catch (e) { r = { state: 'error', error: e }; }
           if (!ctl.el.isConnected) return;
           if (r.state === 'done') { result = r.cfg; ctl.close({ button: 'done' }); return; }
           if (r.state === 'error') { ctl.setMsg(errText(r.error), 'err'); return; }
+          if (r.info && !seen) {
+            // The user entered their own OneDrive key on the phone: show the device code here too.
+            seen = true;
+            ctl.el.querySelector('.link-area').innerHTML = deviceHtml(r.info);
+          }
         }
       })();
     },
   });
-  if (!result) { api.linkCancel(link.id).catch(() => {}); return; }
+  if (!result) {
+    api.linkCancel(link.id).catch(() => {});
+    if (switchToOwn) cloudSignIn(type, existing, true);
+    return;
+  }
+  if (result.clientId) {
+    const all = load('nf.cloudKeys', {}) || {};
+    all[provider] = { clientId: result.clientId, clientSecret: result.clientSecret || '' };
+    store('nf.cloudKeys', all);
+  }
   const cfg = Object.assign(result, { id: existing ? existing.id : 'c' + Date.now().toString(36) });
   if (existing && existing.name && existing.name !== result.name) cfg.name = existing.name;
   saveConn(cfg);
@@ -456,6 +475,7 @@ async function settings(startId) {
     { id: 'photoZoom', label: t('photoZoomSetting'), sub: g('photoZoom') === 'fill' ? t('zoomFill') : t('zoomFit'), icon: 'image' },
     { id: 'slide', label: t('slideInterval'), sub: num(g('slide')) + ' ' + t('seconds'), icon: 'play' },
     { id: 'clearHistory', label: t('clearHistory'), icon: 'refresh', sep: true },
+    { id: 'forgetKeys', label: t('forgetKeys'), icon: 'trash', disabled: !Object.keys(load('nf.cloudKeys', {}) || {}).length },
     { id: 'about', label: 'Netfiles ' + VERSION, sub: t('aboutText'), icon: 'info' },
   ];
   const r = await menu(t('settings'), items, startId);
@@ -499,6 +519,12 @@ async function settings(startId) {
       break;
     }
     case 'subBg': subStyle.bg = !subStyle.bg; store('nf.subStyle', subStyle); break;
+    case 'forgetKeys':
+      if (await confirmBox(t('forgetKeys'), t('forgetKeysConfirm'), t('yes'))) {
+        try { localStorage.removeItem('nf.cloudKeys'); } catch (e) { /* ignore */ }
+        toast(t('done'));
+      }
+      break;
     case 'clearHistory':
       if (await confirmBox(t('clearHistory'), t('clearHistoryConfirm'), t('yes'))) {
         try { localStorage.removeItem('nf.pos'); } catch (e) { /* ignore */ }

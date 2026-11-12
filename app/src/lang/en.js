@@ -1,4 +1,8 @@
 export default {
+  cloudOwnKey: 'Use my own app key',
+  cloudKeySteps: 'Scan this code with your phone (same Wi-Fi). Enter your own app key there, then sign in:',
+  forgetKeys: 'Forget my cloud app keys',
+  forgetKeysConfirm: 'New cloud sign-ins will use the built-in keys again. Servers you already added keep working.',
   p_gdrive: 'Files in your Google Drive',
   p_onedrive: 'Microsoft OneDrive',
   p_dropbox: 'Dropbox',

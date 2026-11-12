@@ -1,4 +1,8 @@
 export default {
+  cloudOwnKey: 'Dùng khóa ứng dụng của tôi',
+  cloudKeySteps: 'Quét mã này bằng điện thoại (cùng Wi-Fi). Nhập khóa ứng dụng của bạn tại đó, rồi đăng nhập:',
+  forgetKeys: 'Quên khóa ứng dụng đám mây của tôi',
+  forgetKeysConfirm: 'Các lần đăng nhập đám mây mới sẽ dùng lại khóa tích hợp sẵn. Các máy chủ đã thêm vẫn hoạt động bình thường.',
   p_gdrive: 'Tệp trong Google Drive của bạn',
   p_onedrive: 'Microsoft OneDrive',
   p_dropbox: 'Dropbox',

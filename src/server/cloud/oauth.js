@@ -24,7 +24,10 @@ const PROVIDERS = {
   },
 };
 
-function keys(provider) {
+// A connection signed in with the user's own app key carries it in cfg
+// (clientId/clientSecret); otherwise the built-in key from keys.js is used.
+function keys(provider, cfg) {
+  if (cfg && cfg.clientId) return { clientId: cfg.clientId, clientSecret: cfg.clientSecret || '' };
   const k = KEYS[provider] || {};
   if (!k.clientId) throw Object.assign(new Error('No app key configured for ' + provider + ' (see docs/cloud-setup.md)'), { code: 'ENOKEY' });
   return k;
@@ -40,9 +43,9 @@ function pkce() {
   return { verifier, challenge };
 }
 
-async function tokenRequest(provider, params) {
+async function tokenRequest(provider, params, cfg) {
   const p = PROVIDERS[provider];
-  const k = keys(provider);
+  const k = keys(provider, cfg);
   const body = Object.assign({ client_id: k.clientId }, params);
   if (provider === 'google' && k.clientSecret) body.client_secret = k.clientSecret;
   const res = await request({ method: 'POST', url: p.token, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(body) });
@@ -78,7 +81,7 @@ class TokenManager {
     if (!this.refreshing) {
       const params = { grant_type: 'refresh_token', refresh_token: this.cfg.refreshToken };
       if (this.provider === 'onedrive') params.scope = PROVIDERS.onedrive.scope;
-      this.refreshing = tokenRequest(this.provider, params).then((t) => {
+      this.refreshing = tokenRequest(this.provider, params, this.cfg).then((t) => {
         applyTokens(this.cfg, t);
         try { this.onUpdate(this.cfg); } catch (e) { /* ignore */ }
         return this.cfg.accessToken;

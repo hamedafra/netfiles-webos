@@ -1,4 +1,8 @@
 export default {
+  cloudOwnKey: 'अपनी खुद की ऐप कुंजी इस्तेमाल करें',
+  cloudKeySteps: 'इस कोड को अपने फ़ोन से स्कैन करें (वही Wi-Fi)। वहाँ अपनी खुद की ऐप कुंजी डालें, फिर साइन इन करें:',
+  forgetKeys: 'मेरी क्लाउड ऐप कुंजियाँ भूलें',
+  forgetKeysConfirm: 'क्लाउड में नए साइन-इन फिर से बिल्ट-इन कुंजियों का उपयोग करेंगे। पहले से जोड़े गए सर्वर काम करते रहेंगे।',
   p_gdrive: 'आपके Google Drive की फ़ाइलें',
   p_onedrive: 'Microsoft OneDrive',
   p_dropbox: 'Dropbox',

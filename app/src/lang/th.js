@@ -1,4 +1,8 @@
 export default {
+  cloudOwnKey: 'ใช้คีย์แอปของฉันเอง',
+  cloudKeySteps: 'สแกนโค้ดนี้ด้วยโทรศัพท์ (Wi-Fi เดียวกัน) แล้วกรอกคีย์แอปของคุณเองที่นั่น จากนั้นลงชื่อเข้าใช้:',
+  forgetKeys: 'ลืมคีย์แอปคลาวด์ของฉัน',
+  forgetKeysConfirm: 'การลงชื่อเข้าใช้คลาวด์ครั้งต่อไปจะใช้คีย์ในตัวอีกครั้ง เซิร์ฟเวอร์ที่เพิ่มไว้แล้วยังใช้งานได้ตามปกติ',
   p_gdrive: 'ไฟล์ใน Google Drive ของคุณ',
   p_onedrive: 'Microsoft OneDrive',
   p_dropbox: 'Dropbox',

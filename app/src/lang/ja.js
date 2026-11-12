@@ -1,4 +1,8 @@
 export default {
+  cloudOwnKey: '自分のアプリキーを使う',
+  cloudKeySteps: 'スマートフォンでこのコードをスキャンしてください(同じ Wi-Fi)。そこで自分のアプリキーを入力し、サインインします:',
+  forgetKeys: 'クラウドのアプリキーを削除',
+  forgetKeysConfirm: '今後のクラウドへのサインインは、内蔵キーを使用します。追加済みのサーバーはそのまま使えます。',
   p_gdrive: 'Google Drive のファイル',
   p_onedrive: 'Microsoft OneDrive',
   p_dropbox: 'Dropbox',

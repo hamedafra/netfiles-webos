@@ -1,4 +1,8 @@
 export default {
+  cloudOwnKey: 'Pakai kunci aplikasi saya sendiri',
+  cloudKeySteps: 'Pindai kode ini dengan ponsel Anda (Wi-Fi yang sama). Masukkan kunci aplikasi Anda sendiri di sana, lalu masuk:',
+  forgetKeys: 'Lupakan kunci aplikasi cloud saya',
+  forgetKeysConfirm: 'Login cloud baru akan memakai kunci bawaan lagi. Server yang sudah Anda tambahkan tetap berfungsi.',
   p_gdrive: 'File di Google Drive Anda',
   p_onedrive: 'Microsoft OneDrive',
   p_dropbox: 'Dropbox',

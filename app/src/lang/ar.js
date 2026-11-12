@@ -1,4 +1,8 @@
 export default {
+  cloudOwnKey: 'استخدام مفتاح التطبيق الخاص بي',
+  cloudKeySteps: 'امسح هذا الرمز بهاتفك (على نفس شبكة Wi-Fi). أدخل مفتاح التطبيق الخاص بك هناك، ثم سجّل الدخول:',
+  forgetKeys: 'نسيان مفاتيح تطبيقات السحابة',
+  forgetKeysConfirm: 'ستستخدم عمليات تسجيل الدخول الجديدة إلى الخدمات السحابية المفاتيح المدمجة مجددًا. الخوادم التي أضفتها سابقًا ستستمر في العمل.',
   p_gdrive: 'ملفاتك في Google Drive',
   p_onedrive: 'Microsoft OneDrive',
   p_dropbox: 'Dropbox',

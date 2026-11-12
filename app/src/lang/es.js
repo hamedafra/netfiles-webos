@@ -1,4 +1,8 @@
 export default {
+  cloudOwnKey: 'Usar mi propia clave de app',
+  cloudKeySteps: 'Escanea este código con tu teléfono (misma red Wi-Fi). Introduce allí tu propia clave de app y luego inicia sesión:',
+  forgetKeys: 'Olvidar mis claves de app en la nube',
+  forgetKeysConfirm: 'Los nuevos inicios de sesión en la nube volverán a usar las claves integradas. Los servidores que ya añadiste seguirán funcionando.',
   p_gdrive: 'Archivos de tu Google Drive',
   p_onedrive: 'Microsoft OneDrive',
   p_dropbox: 'Dropbox',

@@ -55,3 +55,13 @@ Dropbox shows, paste it into the page and tap *Send to TV*.
 ## Putting the keys in
 
 Edit `src/server/cloud/keys.js`, rebuild (`node tools/build.js`) and install.
+
+## Users with their own key (no rebuild)
+
+Anyone can also use their own app key without touching the code — useful for
+Google, whose unverified apps are limited to 100 users. In the TV app choose
+the service under **Add server**: when the build has no key, or after pressing
+**Use my own app key**, the QR code opens a page on the phone that asks for the
+key (with the short steps above), then continues with the normal sign-in. The
+key is saved with that connection (used for token refresh) and remembered for
+the next sign-in; **Settings → Forget my cloud app keys** clears it.

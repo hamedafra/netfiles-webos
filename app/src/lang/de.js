@@ -1,4 +1,8 @@
 export default {
+  cloudOwnKey: 'Eigenen App-Schlüssel verwenden',
+  cloudKeySteps: 'Scanne diesen Code mit deinem Handy (gleiches WLAN, Wi-Fi). Gib dort deinen eigenen App-Schlüssel ein und melde dich dann an:',
+  forgetKeys: 'Meine Cloud-App-Schlüssel vergessen',
+  forgetKeysConfirm: 'Neue Cloud-Anmeldungen verwenden wieder die integrierten Schlüssel. Bereits hinzugefügte Server funktionieren weiter.',
   p_gdrive: 'Dateien in deinem Google Drive',
   p_onedrive: 'Microsoft OneDrive',
   p_dropbox: 'Dropbox',

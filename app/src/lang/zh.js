@@ -1,4 +1,8 @@
 export default {
+  cloudOwnKey: '使用我自己的应用密钥',
+  cloudKeySteps: '用手机扫描此二维码(同一 Wi-Fi)。在手机上输入你自己的应用密钥,然后登录:',
+  forgetKeys: '清除我的云端应用密钥',
+  forgetKeysConfirm: '之后新的云端登录将重新使用内置密钥。已添加的服务器仍可继续使用。',
   p_gdrive: '你的 Google Drive 中的文件',
   p_onedrive: 'Microsoft OneDrive',
   p_dropbox: 'Dropbox',

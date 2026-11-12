@@ -1,4 +1,8 @@
 export default {
+  cloudOwnKey: 'Kendi uygulama anahtarımı kullan',
+  cloudKeySteps: 'Bu kodu telefonunuzla tarayın (aynı Wi-Fi). Orada kendi uygulama anahtarınızı girin, ardından oturum açın:',
+  forgetKeys: 'Bulut uygulama anahtarlarımı unut',
+  forgetKeysConfirm: 'Yeni bulut girişleri yine yerleşik anahtarları kullanır. Daha önce eklediğiniz sunucular çalışmaya devam eder.',
   p_gdrive: 'Google Drive dosyalarınız',
   p_onedrive: 'Microsoft OneDrive',
   p_dropbox: 'Dropbox',

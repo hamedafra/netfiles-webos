@@ -1,4 +1,8 @@
 export default {
+  cloudOwnKey: 'Utiliser ma propre clé d\'appli',
+  cloudKeySteps: 'Scannez ce code avec votre téléphone (même Wi-Fi). Saisissez-y votre propre clé d\'appli, puis connectez-vous :',
+  forgetKeys: 'Oublier mes clés d\'appli cloud',
+  forgetKeysConfirm: 'Les nouvelles connexions cloud utiliseront à nouveau les clés intégrées. Les serveurs déjà ajoutés continuent de fonctionner.',
   p_gdrive: 'Fichiers de votre Google Drive',
   p_onedrive: 'Microsoft OneDrive',
   p_dropbox: 'Dropbox',

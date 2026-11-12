@@ -1,4 +1,8 @@
 export default {
+  cloudOwnKey: '내 앱 키 사용',
+  cloudKeySteps: '휴대전화로 이 코드를 스캔하세요(같은 Wi-Fi). 거기서 내 앱 키를 입력한 다음 로그인하세요:',
+  forgetKeys: '내 클라우드 앱 키 지우기',
+  forgetKeysConfirm: '이후 클라우드 로그인은 다시 내장 키를 사용합니다. 이미 추가한 서버는 계속 작동합니다.',
   p_gdrive: '내 Google Drive 파일',
   p_onedrive: 'Microsoft OneDrive',
   p_dropbox: 'Dropbox',
