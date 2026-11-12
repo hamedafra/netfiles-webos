@@ -71,15 +71,34 @@ class SMBClient {
     if (this.conn && !this.conn.closed) return this.conn;
     if (this.connecting) return this.connecting;
     this.connecting = (async () => {
-      const c = new Connection({ host: this.opts.host, port: this.opts.port, timeout: this.opts.timeout });
-      try {
-        await c.open();
-        await c.negotiate();
-        this.info = await c.login({ user: this.opts.user, password: this.opts.password, domain: this.opts.domain });
-      } catch (e) {
-        c.close();
-        throw e;
+      const attempt = async (variant) => {
+        const conn = new Connection({ host: this.opts.host, port: this.opts.port, timeout: this.opts.timeout });
+        try {
+          await conn.open();
+          await conn.negotiate();
+          this.info = await conn.login({ user: this.opts.user, password: this.opts.password, domain: this.opts.domain, variant });
+          return conn;
+        } catch (e) {
+          conn.close();
+          throw e;
+        }
+      };
+      // NTLM forms, most complete first: MIC + SPNEGO mechListMIC (Windows,
+      // Samba), MIC only (macOS also accepts this), then plain NTLMv2.
+      const forms = this.authForm !== undefined ? [this.authForm] : [{}, { mechListMic: false }, { mic: false }];
+      let c, lastErr;
+      for (const form of forms) {
+        try {
+          c = await attempt(form);
+          this.authForm = form;
+          break;
+        } catch (e) {
+          lastErr = e;
+          const authProblem = e.code === 'EAUTH' || e.status === 0xc0000016 || e.status === 0xc000000d;
+          if (!this.opts.user || !authProblem) throw e;
+        }
       }
+      if (!c) throw lastErr;
       this.trees = new Map();
       c.on('close', () => { if (this.conn === c) { this.conn = null; this.trees = new Map(); } });
       this.conn = c;

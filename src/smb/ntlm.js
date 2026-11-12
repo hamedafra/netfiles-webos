@@ -60,7 +60,7 @@ function parseChallenge(buf) {
     o += 4 + len;
   }
   return {
-    flags, challenge, targetInfo,
+    raw: buf, flags, challenge, targetInfo,
     timestamp: av[7] || null,
     domain: av[2] ? av[2].toString('utf16le') : '',
     computer: av[1] ? av[1].toString('utf16le') : '',
@@ -92,7 +92,12 @@ function authenticateMessage(chal, opts) {
   const anonymous = !user;
   let flags = (CLIENT_FLAGS & chal.flags) | F.UNICODE;
   if (anonymous) flags |= F.ANONYMOUS;
+  if (opts.noKeyExch) flags &= ~F.KEY_EXCH;
   flags >>>= 0;
+  // With a MIC, MsvAvFlags (id 6) gets bit 0x2 in the target info we echo back.
+  const useMic = !!opts.mic && !anonymous && !!chal.timestamp && !!opts.negotiate;
+  let targetInfo = chal.targetInfo;
+  if (useMic) targetInfo = withAvFlags(chal.targetInfo, 0x2);
 
   let lm, nt, sessionKey = null, encKey = Buffer.alloc(0);
   if (anonymous) {
@@ -104,7 +109,7 @@ function authenticateMessage(chal, opts) {
     const cc = crypto.randomBytes(8);
     const time = chal.timestamp || filetimeNow();
     const temp = Buffer.concat([
-      Buffer.from([1, 1, 0, 0, 0, 0, 0, 0]), time, cc, Buffer.alloc(4), chal.targetInfo, Buffer.alloc(4),
+      Buffer.from([1, 1, 0, 0, 0, 0, 0, 0]), time, cc, Buffer.alloc(4), targetInfo, Buffer.alloc(4),
     ]);
     const proof = hmac('md5', ntowf2, chal.challenge, temp);
     nt = Buffer.concat([proof, temp]);
@@ -133,7 +138,43 @@ function authenticateMessage(chal, opts) {
   });
   head.writeUInt32LE(flags, 60);
   VERSION.copy(head, 64);
-  return { message: Buffer.concat([head].concat(payload)), sessionKey };
+  const message = Buffer.concat([head].concat(payload));
+  if (useMic && sessionKey) hmac('md5', sessionKey, opts.negotiate, chal.raw, message).copy(message, 72);
+  return { message, sessionKey, flags, mic: useMic && !!sessionKey };
+}
+
+// SPNEGO mechListMIC: an NTLMSSP signature (sequence 0) over the DER mechTypes
+// list from our NegTokenInit. Required by servers once the NTLM MIC is present.
+function mechListMic(sessionKey, flags) {
+  const crypto2 = require('crypto');
+  const md5 = (a, b) => crypto2.createHash('md5').update(a).update(b).digest();
+  const signKey = md5(sessionKey, Buffer.from('session key to client-to-server signing key magic constant\0', 'latin1'));
+  const sealKey = md5(sessionKey, Buffer.from('session key to client-to-server sealing key magic constant\0', 'latin1'));
+  const seq = Buffer.alloc(4);
+  let checksum = hmac('md5', signKey, seq, MECH_TYPES).slice(0, 8);
+  if (flags & F.KEY_EXCH) checksum = rc4(sealKey, checksum);
+  const sig = Buffer.alloc(16);
+  sig.writeUInt32LE(1, 0);
+  checksum.copy(sig, 4);
+  seq.copy(sig, 12);
+  return sig;
+}
+
+function withAvFlags(info, bits) {
+  const out = [];
+  let have = false;
+  for (let o = 0; o + 4 <= info.length;) {
+    const id = info.readUInt16LE(o), len = info.readUInt16LE(o + 2);
+    if (id === 0) break;
+    let v = info.slice(o + 4, o + 4 + len);
+    if (id === 6) { v = Buffer.from(v); v.writeUInt32LE((v.readUInt32LE(0) | bits) >>> 0, 0); have = true; }
+    const h = Buffer.alloc(4); h.writeUInt16LE(id, 0); h.writeUInt16LE(v.length, 2);
+    out.push(h, v);
+    o += 4 + len;
+  }
+  if (!have) { const f = Buffer.alloc(8); f.writeUInt16LE(6, 0); f.writeUInt16LE(4, 2); f.writeUInt32LE(bits, 4); out.push(f); }
+  out.push(Buffer.alloc(4));
+  return Buffer.concat(out);
 }
 
 // ---- minimal DER for SPNEGO ----
@@ -149,14 +190,18 @@ function tlv(tag, content) {
 const OID_SPNEGO = Buffer.from('06062b0601050502', 'hex');
 const OID_NTLM = Buffer.from('060a2b06010401823702020a', 'hex');
 
+const MECH_TYPES = tlv(0x30, OID_NTLM);
+
 function spnegoInit(ntlmToken) {
-  const mechTypes = tlv(0xa0, tlv(0x30, OID_NTLM));
+  const mechTypes = tlv(0xa0, MECH_TYPES);
   const token = tlv(0xa2, tlv(0x04, ntlmToken));
   return tlv(0x60, Buffer.concat([OID_SPNEGO, tlv(0xa0, tlv(0x30, Buffer.concat([mechTypes, token])))]));
 }
 
-function spnegoResp(ntlmToken) {
-  return tlv(0xa1, tlv(0x30, tlv(0xa2, tlv(0x04, ntlmToken))));
+function spnegoResp(ntlmToken, mic) {
+  const parts = [tlv(0xa2, tlv(0x04, ntlmToken))];
+  if (mic) parts.push(tlv(0xa3, tlv(0x04, mic)));
+  return tlv(0xa1, tlv(0x30, Buffer.concat(parts)));
 }
 
 // Walks the DER tree and returns the first OCTET STRING that holds an NTLMSSP message.
@@ -184,4 +229,4 @@ function findNtlmToken(buf) {
   return found;
 }
 
-module.exports = { negotiateMessage, parseChallenge, authenticateMessage, spnegoInit, spnegoResp, findNtlmToken };
+module.exports = { negotiateMessage, parseChallenge, authenticateMessage, mechListMic, spnegoInit, spnegoResp, findNtlmToken };

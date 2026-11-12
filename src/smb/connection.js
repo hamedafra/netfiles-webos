@@ -339,9 +339,15 @@ class Connection extends EventEmitter {
     if (!tok) throw new SMBError('server did not offer NTLM', 'EAUTH');
     const chal = ntlm.parseChallenge(tok);
     this.serverName = chal.dnsComputer || chal.computer;
-    const auth = ntlm.authenticateMessage(chal, { user, password: cred.password, domain });
+    const v = cred.variant || {};
+    const useDomain = v.domain === 'server' ? chal.domain : v.domain !== undefined ? v.domain : domain;
+    this.ntlmInfo = { serverDomain: chal.domain, computer: chal.computer, dns: chal.dnsComputer, flags: chal.flags.toString(16), timestamp: !!chal.timestamp };
+    // Send the NTLM MIC by default (macOS requires it); callers can turn it off.
+    const wantMic = v.mic !== undefined ? v.mic : true;
+    const auth = ntlm.authenticateMessage(chal, { user, password: cred.password, domain: useDomain, mic: wantMic, noKeyExch: v.noKeyExch, negotiate: neg });
+    const listMic = auth.mic && v.mechListMic !== false ? ntlm.mechListMic(auth.sessionKey, auth.flags) : null;
     let req2;
-    const r2 = await this.request(CMD.SESSION_SETUP, setup(ntlm.spnegoResp(auth.message)), {
+    const r2 = await this.request(CMD.SESSION_SETUP, setup(ntlm.spnegoResp(auth.message, listMic)), {
       onRequest: (msg) => { req2 = msg; },
     });
     if (this.dialect === D311) preauth = this._hash(preauth, req2);
