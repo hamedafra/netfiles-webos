@@ -7,6 +7,7 @@ import { api, fileUrl, subUrl } from './api';
 import { t, fmtTime, num } from './i18n';
 import { icon, kindOf } from './icons';
 import { K, push, pop, h, esc, isBack, menu, dialog, toast } from './ui';
+import * as settings from './settings';
 
 const SUB_RE = /\.(srt|vtt|ass|ssa)$/i;
 const POS_KEY = 'nf.pos';
@@ -93,6 +94,7 @@ export function openPlayer(opts) {
   let subBlob = null, currentSub = null, subDelay = 0, subEntries = [];
   let pendingSeek = null, seekTimer = null, seekRepeat = 0;
   let curKey = '';
+  const skip = settings.get('skip');
 
   // ---------- rendering ----------
   function repeatIcon() { return repeat === 'one' ? 'repeat1' : repeat === 'shuffle' ? 'shuffle' : 'repeat'; }
@@ -103,6 +105,7 @@ export function openPlayer(opts) {
       if (def.id === 'speed') html = '<span class="txt">' + num(media.playbackRate) + '×</span>';
       else if (def.id === 'play') html = icon(media.paused ? 'play' : 'pause');
       else if (def.id === 'repeat') html = icon(repeatIcon());
+      else if (def.id === 'back' || def.id === 'fwd') html = icon(def.icon).replace('>15<', '>' + skip + '<');
       else html = icon(def.icon);
       if (b.innerHTML !== html) b.innerHTML = html;
       b.classList.toggle('sel', focus === 'btns' && i === btnSel && osdVisible);
@@ -309,7 +312,8 @@ export function openPlayer(opts) {
     subEntries = [];
     setSub(null);
     media.src = fileUrl(opts.c, entry.path);
-    const saved = load(POS_KEY, {})[curKey];
+    const resumeMode = settings.get('resume');
+    const saved = resumeMode === 'never' ? null : load(POS_KEY, {})[curKey];
     const begin = () => {
       media.play().catch(() => {});
       if (kind === 'video') {
@@ -317,11 +321,16 @@ export function openPlayer(opts) {
           if (playlist[index] !== entry) return;
           const c = subtitleCandidates(entry.name, list);
           subEntries = c.all;
-          if (c.matching.length) setSub(c.matching[0]);
+          if (c.matching.length && settings.get('autoSubs')) setSub(c.matching[0]);
         });
       }
     };
-    if (saved && !fromStart) {
+    if (saved && !fromStart && resumeMode === 'always') {
+      const go = () => { media.currentTime = saved.s; };
+      media.addEventListener('loadedmetadata', go, { once: true });
+      begin();
+      toast(t('resumeFrom', { t: fmtTime(saved.s) }));
+    } else if (saved && !fromStart) {
       media.pause();
       dialog({
         title: t('resumeTitle'),
@@ -372,8 +381,8 @@ export function openPlayer(opts) {
   function activate(id) {
     switch (id) {
       case 'play': togglePlay(); break;
-      case 'back': seekBy(-15); break;
-      case 'fwd': seekBy(15); break;
+      case 'back': seekBy(-skip); break;
+      case 'fwd': seekBy(skip); break;
       case 'prev': goPrev(); break;
       case 'next': goNext(); break;
       case 'speed': speedMenu(); break;
@@ -408,6 +417,7 @@ export function openPlayer(opts) {
   media.addEventListener('ended', () => {
     savePos(curKey, 0, 0);
     if (repeat === 'one') { media.currentTime = 0; media.play().catch(() => {}); return; }
+    if (repeat === 'off' && !settings.get('autoNext')) { close(); return; }
     if (!goNext()) close();
   });
   media.addEventListener('error', () => {
@@ -434,8 +444,8 @@ export function openPlayer(opts) {
         case K.PAUSE: media.pause(); flash('pause'); return true;
         case K.PLAYPAUSE: togglePlay(); return true;
         case K.STOP: close(); return true;
-        case K.FF: seekBy(15); showOsd(); return true;
-        case K.RW: seekBy(-15); showOsd(); return true;
+        case K.FF: seekBy(skip); showOsd(); return true;
+        case K.RW: seekBy(-skip); showOsd(); return true;
         case K.CH_UP: goNext(); return true;
         case K.CH_DOWN: goPrev(); return true;
         case K.RED: subMenu(); return true;

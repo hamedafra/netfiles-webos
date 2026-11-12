@@ -3,14 +3,22 @@
 const http = require('http');
 const crypto = require('crypto');
 const url = require('url');
-const SMBBackend = require('./backends/smb');
 const Jobs = require('./jobs');
 const { mimeOf } = require('./mime');
 const { toVtt, decode } = require('./subtitles');
 const { discover } = require('./discover');
 
 const VERSION = require('../version');
-const BACKENDS = { smb: SMBBackend };
+// Protocol backends, loaded on first use. ftps uses the ftp backend with TLS.
+const BACKENDS = {
+  smb: () => require('./backends/smb'),
+  ftp: () => require('./backends/ftp'),
+  ftps: () => require('./backends/ftp'),
+  sftp: () => require('./backends/sftp'),
+  webdav: () => require('./backends/webdav'),
+  s3: () => require('./backends/s3'),
+  dlna: () => require('./backends/dlna'),
+};
 const STATUS = { ENOENT: 404, EACCES: 403, EPERM: 403, EAUTH: 401, EEXIST: 409, ENOTEMPTY: 409, EXDEV: 409, EBUSY: 423, ENOCONN: 404, EBADREQ: 400, EFBIG: 413, EINVAL: 400 };
 
 function create(opts) {
@@ -19,8 +27,9 @@ function create(opts) {
   const conns = new Map(); // id -> { key, cfg, backend }
 
   function makeBackend(cfg) {
-    const B = BACKENDS[cfg.type || 'smb'];
-    if (!B) throw Object.assign(new Error('Unsupported type ' + cfg.type), { code: 'EBADREQ' });
+    const load = BACKENDS[cfg.type || 'smb'];
+    if (!load) throw Object.assign(new Error('Unsupported type ' + cfg.type), { code: 'EBADREQ' });
+    const B = load();
     return new B(cfg);
   }
 
@@ -131,7 +140,9 @@ function create(opts) {
   async function search(req, res, q) {
     const be = getBackend(q.c);
     const needle = norm(q.q).trim();
-    const start = q.scope === 'all' ? '/' : (q.p || '/');
+    // all = this folder and everything below it; sub = only inside its subfolders.
+    const start = q.p || '/';
+    const skipTop = q.scope === 'sub';
     const max = Math.min(+q.max || 2000, 5000);
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
     let closed = false;
@@ -153,7 +164,7 @@ function create(opts) {
               if (e.isShare && e.hidden) continue;
               const path = (dir === '/' ? '' : dir) + '/' + e.name;
               if (e.isDirectory && !(e.hidden && e.name.charAt(0) === '.')) queue.push(path);
-              if (found < max && norm(e.name).indexOf(needle) >= 0) {
+              if (found < max && !(skipTop && dir === start) && norm(e.name).indexOf(needle) >= 0) {
                 found++;
                 line({ item: { name: e.name, dir: dir, path, isDirectory: e.isDirectory, isShare: e.isShare, size: e.size, mtime: e.mtime, hidden: e.hidden } });
               }
@@ -269,8 +280,13 @@ function create(opts) {
         await w.close();
         return send(res, 200, { ok: true });
       }
-      case 'GET /api/discover':
-        return send(res, 200, { hosts: await discover() });
+      case 'GET /api/discover': {
+        const dlnaFind = (() => {
+          try { return require('./backends/dlna').discover(2500); } catch (e) { return Promise.resolve([]); }
+        })().catch(() => []);
+        const [hosts, dlna] = await Promise.all([discover(), dlnaFind]);
+        return send(res, 200, { hosts, dlna });
+      }
       default:
         return send(res, 404, { error: 'ENOENT', message: 'No such endpoint' });
     }

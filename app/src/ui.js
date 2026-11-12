@@ -1,5 +1,5 @@
 // Key handling, layer stack, dialogs, menus and toasts.
-import { t, getLang } from './i18n';
+import { t, isRtl } from './i18n';
 import { icon } from './icons';
 
 export const K = {
@@ -19,7 +19,7 @@ function isTyping() {
 
 // "Start" and "end" follow reading direction: in RTL, LEFT means forward.
 export function dirKey(code) {
-  const rtl = getLang() === 'fa';
+  const rtl = isRtl();
   if (code === K.LEFT) return rtl ? 'next' : 'prev';
   if (code === K.RIGHT) return rtl ? 'prev' : 'next';
   return null;
@@ -262,7 +262,7 @@ export function prompt(title, label, value) {
 }
 
 // Menu: items [{id,label,icon,disabled,checked}]
-export function menu(title, items) {
+export function menu(title, items, startId) {
   return new Promise((resolve) => {
     const el = h('<div class="shade"><div class="dialog menu"></div></div>');
     const box = el.firstChild;
@@ -272,7 +272,7 @@ export function menu(title, items) {
       (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</span>' +
       (it.checked ? '<span class="check">' + icon('check') + '</span>' : '') + '</div>').join('') + '</div>';
     const rows = box.querySelectorAll('.mi');
-    let sel = Math.max(0, items.findIndex((it) => !it.disabled && it.checked));
+    let sel = Math.max(0, startId !== undefined ? items.findIndex((it) => it.id === startId) : items.findIndex((it) => !it.disabled && it.checked));
     if (items[sel] && items[sel].disabled) sel = items.findIndex((it) => !it.disabled);
     const render = () => {
       rows.forEach((r, i) => r.classList.toggle('sel', i === sel));

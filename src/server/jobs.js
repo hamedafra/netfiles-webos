@@ -104,7 +104,7 @@ class Jobs {
     job.files++;
     job.bytes += st.size;
     job.current = base(from);
-    const w = await dst.openWrite(to, false);
+    const w = await dst.openWrite(to, false, st.size);
     let ok = false;
     try {
       const chunk = Math.min(w.chunkSize(), 1048576);

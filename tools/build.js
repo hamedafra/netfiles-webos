@@ -43,7 +43,7 @@ esbuild.buildSync({
   minify: false,
   platform: 'node',
   target: ['node8'],
-  external: ['webos-service'],
+  external: ['webos-service', 'cpu-features', '*.node'],
   outfile: path.join(svcOut, 'index.js'),
   logLevel: 'warning',
 });

@@ -13,5 +13,8 @@
     "@webos-tools/cli": "3.2.6",
     "esbuild": "0.25.10",
     "vazirmatn": "33.0.3"
+  },
+  "dependencies": {
+    "ssh2": "1.17.0"
   }
 }

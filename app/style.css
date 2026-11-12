@@ -28,13 +28,14 @@ html, body {
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
-  font-family: 'Vazirmatn', 'Droid Arabic Kufi', sans-serif;
+  font-family: 'Vazirmatn', 'LG Smart UI', 'Droid Arabic Kufi', 'DroidSansFallback', sans-serif;
   font-size: 30px;
   -webkit-user-select: none;
   user-select: none;
 }
 
-html[lang='en'] body { font-family: 'Vazirmatn', 'Droid Sans', sans-serif; }
+html[lang='en'] body { font-family: 'Vazirmatn', 'LG Smart UI', 'Droid Sans', sans-serif; }
+html[lang='zh'] body, html[lang='ja'] body, html[lang='ko'] body, html[lang='th'] body, html[lang='hi'] body, html[lang='my'] body { font-family: 'LG Smart UI', 'DroidSansFallback', 'NanumGothic', 'Vazirmatn', sans-serif; }
 
 [hidden] { display: none !important; }
 

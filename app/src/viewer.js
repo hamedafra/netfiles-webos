@@ -2,6 +2,7 @@
 import { api, fileUrl } from './api';
 import { t, num, errText } from './i18n';
 import { K, push, pop, h, esc, isBack, menu } from './ui';
+import * as settings from './settings';
 
 // Zoom: "fit" and "fill" follow the screen, "actual" is 100 %, "free" is any
 // scale reached with zoom in/out. Fit/fill/actual stay selected for the next
@@ -10,7 +11,7 @@ const W = 1920, H = 1080;
 const STEP = 1.25, MAX_SCALE = 8;
 
 function chZoomEnabled() {
-  try { return localStorage.getItem('nf.chZoom') !== 'false'; } catch (e) { return true; }
+  return settings.get('chZoom');
 }
 
 export function openPhotos(opts) {
@@ -23,7 +24,7 @@ export function openPhotos(opts) {
   const cap = el.querySelector('.cap');
   const badge = el.querySelector('.zoom-badge');
   let capTimer = null, slideTimer = null, badgeTimer = null, preload = null;
-  let nw = 0, nh = 0, mode = 'fit', scale = 1, x = 0, y = 0;
+  let nw = 0, nh = 0, mode = settings.get('photoZoom') === 'fill' ? 'fill' : 'fit', scale = 1, x = 0, y = 0;
 
   const fitScale = () => Math.min(W / nw, H / nh);
   const fillScale = () => Math.max(W / nw, H / nh);
@@ -133,7 +134,7 @@ export function openPhotos(opts) {
 
   function slideshow(on) {
     clearInterval(slideTimer);
-    slideTimer = on ? setInterval(() => show(index + 1), 5000) : null;
+    slideTimer = on ? setInterval(() => show(index + 1), settings.get('slide') * 1000) : null;
     caption();
   }
 

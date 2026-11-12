@@ -1,6 +1,7 @@
 // Main screen: server sidebar, toolbar and the (windowed) file list.
 import { api, fileUrl, searchStream } from './api';
-import { t, num, fmtSize, fmtDate, errText, getLang, setLang } from './i18n';
+import { t, num, fmtSize, fmtDate, errText, getLang, setLang, isRtl, LANGS } from './i18n';
+import * as settingsStore from './settings';
 import { icon, kindOf } from './icons';
 import { K, setBase, esc, isBack, dirKey, dialog, confirmBox, prompt, menu, toast } from './ui';
 import { openPlayer } from './player';
@@ -32,12 +33,12 @@ const S = {
   sort: load('nf.sort', { by: 'name', desc: false, foldersFirst: true }),
   view: load('nf.view', 'list'),
   search: null,
-  showHidden: load('nf.hidden', false),
+  showHidden: settingsStore.get('hidden'),
   loading: false,
   error: null,
   loadSeq: 0,
   jobs: [],
-  net: { hosts: [], scanning: false, scanned: false, at: 0 },
+  net: { hosts: [], dlna: [], scanning: false, scanned: false, at: 0 },
 };
 
 function conn(id) {
@@ -56,8 +57,10 @@ function syncConnections() {
 // ---------------- sidebar ----------------
 // Saved servers, then the devices found on this network, then actions.
 function foundHosts() {
-  const saved = new Set(S.conns.map((c) => c.host));
-  return S.net.hosts.filter((x) => !saved.has(x.host));
+  const saved = new Set(S.conns.filter((c) => (c.type || 'smb') === 'smb').map((c) => c.host));
+  const savedDlna = new Set(S.conns.filter((c) => c.type === 'dlna').map((c) => c.location));
+  return S.net.hosts.filter((x) => !saved.has(x.host)).map((x) => Object.assign({ kind: 'smb' }, x))
+    .concat(S.net.dlna.filter((x) => !savedDlna.has(x.location)).map((x) => Object.assign({ kind: 'dlna' }, x)));
 }
 
 function sideItems() {
@@ -84,12 +87,12 @@ function renderSide() {
     if (it.type === 'conn') {
       ic = 'server';
       title = esc(it.conn.name || it.conn.host);
-      sub = (it.conn.user ? it.conn.user + '@' : '') + it.conn.host + (it.conn.port && +it.conn.port !== 445 ? ':' + it.conn.port : '') + (it.conn.share ? '/' + it.conn.share : '');
+      sub = connSubtitle(it.conn);
     } else if (it.type === 'found') {
-      ic = 'server';
+      ic = it.host.kind === 'dlna' ? 'wifi' : 'server';
       cls = ' found';
       title = esc(it.host.name || it.host.host);
-      sub = it.host.name ? it.host.host : '';
+      sub = (it.host.kind === 'dlna' ? 'DLNA · ' : 'SMB · ') + it.host.host;
     } else if (it.type === 'rescan') {
       ic = 'search';
       title = esc(S.net.scanning ? t('scanningShort') : t('scanAgain'));
@@ -118,7 +121,10 @@ async function sideActivate(long) {
     if (long) return connMenu(it.conn);
     return openConn(it.conn);
   }
-  if (it.type === 'found') return editConn(null, { host: it.host.host, name: it.host.name || '' });
+  if (it.type === 'found') {
+    if (it.host.kind === 'dlna') return addDlna(it.host);
+    return editConn(null, { type: 'smb', host: it.host.host, name: it.host.name || '' });
+  }
   if (it.type === 'rescan') return scanNetwork();
   if (it.type === 'add') return editConn(null);
   if (it.type === 'jobs') return showJobs();
@@ -141,53 +147,166 @@ async function connMenu(c) {
   }
 }
 
+// Server types offered in "Add server". Nextcloud/ownCloud is WebDAV with a URL helper.
+const PROTOCOLS = [
+  { id: 'smb', label: 'SMB', sub: 'p_smb' },
+  { id: 'ftp', label: 'FTP', sub: 'p_ftp' },
+  { id: 'ftps', label: 'FTPS', sub: 'p_ftps' },
+  { id: 'sftp', label: 'SFTP', sub: 'p_sftp' },
+  { id: 'webdav', label: 'WebDAV', sub: 'p_webdav' },
+  { id: 'nextcloud', label: 'Nextcloud / ownCloud', sub: 'p_nextcloud' },
+  { id: 's3', label: 'S3', sub: 'p_s3' },
+  { id: 'dlna', label: 'DLNA', sub: 'p_dlna' },
+];
+
+function protoLabel(c) {
+  if (c.type === 'webdav' && c.flavor === 'nextcloud') return 'Nextcloud';
+  const p = PROTOCOLS.find((x) => x.id === (c.type || 'smb'));
+  return p ? p.label : c.type;
+}
+
+function connSubtitle(c) {
+  const type = c.type || 'smb';
+  if (type === 'dlna') return 'DLNA · ' + (c.host || '');
+  if (type === 'webdav') return protoLabel(c) + ' · ' + (c.flavor === 'nextcloud' ? c.base : c.url);
+  if (type === 's3') return 'S3 · ' + (c.bucket ? c.bucket + ' @ ' : '') + String(c.endpoint || 's3.amazonaws.com').replace(/^https?:\/\//, '');
+  const defPort = { smb: 445, ftp: 21, ftps: c.implicit ? 990 : 21, sftp: 22 }[type];
+  return protoLabel(c) + ' · ' + (c.user ? c.user + '@' : '') + c.host + (c.port && +c.port !== defPort ? ':' + c.port : '') + (c.share ? '/' + c.share : '') + (c.path ? c.path : '');
+}
+
+function connFields(type, c) {
+  const F = (key, label, extra) => Object.assign({ key, label, value: c[key] !== undefined && c[key] !== null ? String(c[key]) : '' }, extra || {});
+  const name = F('name', t('serverName'), { placeholder: t('optional') });
+  switch (type) {
+    case 'ftp':
+    case 'ftps':
+    case 'sftp': {
+      const port = c.port || (type === 'sftp' ? 22 : type === 'ftps' && c.implicit ? 990 : 21);
+      const fields = [
+        F('host', t('serverHost'), { ltr: true, pair: 'start', grow: 3, placeholder: '192.168.1.10' }),
+        Object.assign(F('port', t('serverPort'), { ltr: true, pair: 'end', grow: 1 }), { value: String(port) }),
+        F('user', t('serverUser'), { ltr: true, pair: 'start', placeholder: type === 'sftp' ? '' : 'anonymous' }),
+        F('password', t('serverPass'), { type: 'password', ltr: true, pair: 'end' }),
+        Object.assign(name, { pair: 'start' }),
+        F('path', t('startFolder'), { ltr: true, pair: 'end', placeholder: '/' }),
+      ];
+      if (type === 'ftps') fields.push({ key: 'tls', label: t('tlsMode'), value: c.implicit ? 'implicit' : 'explicit', options: [{ v: 'explicit', l: t('tlsExplicit') }, { v: 'implicit', l: t('tlsImplicit') }] });
+      return fields;
+    }
+    case 'webdav':
+      return [
+        F('url', t('serverUrl'), { ltr: true, placeholder: 'https://nas.local:5006/' }),
+        F('user', t('serverUser'), { ltr: true, pair: 'start' }),
+        F('password', t('serverPass'), { type: 'password', ltr: true, pair: 'end' }),
+        name,
+      ];
+    case 'nextcloud':
+      return [
+        F('base', t('serverUrl'), { ltr: true, placeholder: 'https://cloud.example.com' }),
+        F('user', t('serverUser'), { ltr: true, pair: 'start' }),
+        F('password', t('appPassword'), { type: 'password', ltr: true, pair: 'end' }),
+        name,
+      ];
+    case 's3':
+      return [
+        F('endpoint', t('endpoint'), { ltr: true, pair: 'start', grow: 3, placeholder: 'https://s3.amazonaws.com' }),
+        F('region', t('region'), { ltr: true, pair: 'end', grow: 1, placeholder: 'us-east-1' }),
+        F('accessKey', t('accessKey'), { ltr: true, pair: 'start' }),
+        F('secretKey', t('secretKey'), { type: 'password', ltr: true, pair: 'end' }),
+        Object.assign(F('bucket', t('bucket'), { ltr: true, placeholder: t('allBuckets') }), { pair: 'start' }),
+        Object.assign(name, { pair: 'end' }),
+      ];
+    default: // smb
+      return [
+        F('host', t('serverHost'), { ltr: true, pair: 'start', grow: 3, placeholder: '192.168.1.10' }),
+        Object.assign(F('port', t('serverPort'), { ltr: true, pair: 'end', grow: 1 }), { value: String(c.port || 445) }),
+        F('user', t('serverUser'), { ltr: true, pair: 'start' }),
+        F('password', t('serverPass'), { type: 'password', ltr: true, pair: 'end' }),
+        Object.assign(name, { pair: 'start' }),
+        F('share', t('serverShare'), { ltr: true, pair: 'end', placeholder: t('optional') }),
+      ];
+  }
+}
+
+function cleanHost(v) {
+  return String(v || '').trim().replace(/^[a-z0-9+.-]+:\/\//i, '').replace(/^\\\\/, '').replace(/[\\/].*$/, '');
+}
+
+function toConfig(type, id, v, guest) {
+  const base = { id: id || 'c' + Date.now().toString(36), name: (v.name || '').trim() };
+  const user = guest || String(v.user || '').trim().toLowerCase() === 'guest' ? '' : String(v.user || '').trim();
+  const password = guest ? '' : v.password || '';
+  // Empty = the login (home) folder; '/' = the server root.
+  const folder = (x) => (String(x || '').trim() ? '/' + String(x).split(/[\\/]+/).filter(Boolean).join('/') : '');
+  switch (type) {
+    case 'ftp': case 'ftps': case 'sftp': {
+      const implicit = type === 'ftps' && v.tls === 'implicit';
+      return Object.assign(base, { type, host: cleanHost(v.host), port: parseInt(v.port, 10) || (type === 'sftp' ? 22 : implicit ? 990 : 21), user, password, path: folder(v.path), implicit });
+    }
+    case 'webdav':
+      return Object.assign(base, { type: 'webdav', url: String(v.url || '').trim(), user, password });
+    case 'nextcloud': {
+      const b = String(v.base || '').trim().replace(/\/+$/, '');
+      const withScheme = /^https?:\/\//i.test(b) ? b : 'https://' + b;
+      return Object.assign(base, { type: 'webdav', flavor: 'nextcloud', base: withScheme, url: withScheme + '/remote.php/dav/files/' + encodeURIComponent(user) + '/', user, password });
+    }
+    case 's3':
+      return Object.assign(base, { type: 's3', endpoint: String(v.endpoint || '').trim() || 'https://s3.amazonaws.com', region: String(v.region || '').trim(), accessKey: String(v.accessKey || '').trim(), secretKey: v.secretKey || '', bucket: String(v.bucket || '').trim().replace(/^\/+|\/+$/g, '') });
+    default:
+      return Object.assign(base, { type: 'smb', host: cleanHost(v.host), port: parseInt(v.port, 10) || 445, user, password, share: String(v.share || '').trim().replace(/^[\\/]+|[\\/]+$/g, '') });
+  }
+}
+
+function defaultName(cfg) {
+  if (cfg.type === 's3') return cfg.bucket || 'S3';
+  if (cfg.type === 'webdav') return cfg.flavor === 'nextcloud' ? 'Nextcloud' : String(cfg.url).replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  return cfg.share ? cfg.share + ' — ' + cfg.host : cfg.host;
+}
+
 async function editConn(existing, preset) {
-  const c = existing || Object.assign({ type: 'smb', port: 445 }, preset || {});
-  const fields = [
-    { key: 'host', label: t('serverHost'), value: c.host || '', ltr: true, pair: 'start', grow: 3, placeholder: '192.168.1.10' },
-    { key: 'port', label: t('serverPort'), value: String(c.port || 445), ltr: true, pair: 'end', grow: 1 },
-    { key: 'user', label: t('serverUser'), value: c.user || '', ltr: true, pair: 'start' },
-    { key: 'password', label: t('serverPass'), value: c.password || '', type: 'password', ltr: true, pair: 'end' },
-    { key: 'name', label: t('serverName'), value: c.name || '', pair: 'start', placeholder: t('optional') },
-    { key: 'share', label: t('serverShare'), value: c.share || '', ltr: true, pair: 'end', placeholder: t('optional') },
-  ];
-  const toCfg = (v, guest) => ({
-    id: c.id || 'c' + Date.now().toString(36),
-    type: 'smb',
-    host: v.host.trim().replace(/^smb:\/\//i, '').replace(/^\\\\/, '').replace(/[\\/].*$/, ''),
-    port: parseInt(v.port, 10) || 445,
-    user: guest || v.user.trim().toLowerCase() === 'guest' ? '' : v.user.trim(),
-    password: guest ? '' : v.password,
-    share: v.share.trim().replace(/^[\\/]+|[\\/]+$/g, ''),
-    name: v.name.trim(),
-  });
+  let type = existing ? (existing.flavor === 'nextcloud' ? 'nextcloud' : existing.type || 'smb') : preset && preset.type;
+  if (!type) {
+    const r = await menu(t('chooseProtocol'), PROTOCOLS.map((p) => ({ id: p.id, label: p.label, sub: t(p.sub), icon: p.id === 'dlna' ? 'wifi' : 'server' })));
+    if (!r) return;
+    type = r;
+    if (type === 'dlna') {
+      if (!S.net.scanned || !S.net.dlna.length) await scanNetwork();
+      if (!S.net.dlna.length) { toast(t('noDlna'), true); return; }
+      const d = await menu(t('p_dlna'), S.net.dlna.map((x, i) => ({ id: String(i), label: x.name || x.host, sub: x.host, icon: 'wifi' })));
+      if (d !== null) addDlna(S.net.dlna[+d]);
+      return;
+    }
+  }
+  const c = existing || Object.assign({}, preset || {});
+  const guestOk = type === 'smb' || type === 'ftp' || type === 'ftps';
+  const hint = { smb: 'guestHint', ftp: 'anonHint', ftps: 'anonHint', sftp: 'sftpHint', webdav: 'webdavHint', nextcloud: 'ncHint', s3: 's3Hint' }[type];
+  const protoName = (PROTOCOLS.find((p) => p.id === type) || { label: type }).label;
   let guestChosen = false;
   const r = await dialog({
-    title: existing ? t('editTitle') : preset && preset.host ? t('connectTo', { name: preset.name || preset.host }) : t('addTitle'),
-    html: '<p class="hint">' + esc(t('guestHint')) + '</p>',
+    title: existing ? t('editTitle') : preset && preset.host ? t('connectTo', { name: preset.name || preset.host }) : t('addServerOf', { p: protoName }),
+    html: '<p class="hint">' + esc(t(hint)) + '</p>',
     wide: true,
-    fields,
+    fields: connFields(type, c),
     focus: preset && preset.host && !existing ? 2 : 0,
-    buttons: [
-      { id: 'save', label: t('connect'), primary: true },
-      { id: 'guest', label: t('connectGuest') },
-      { id: 'test', label: t('test') },
-      { id: 'cancel', label: t('cancel') },
-    ],
+    buttons: [{ id: 'save', label: t('connect'), primary: true }]
+      .concat(guestOk ? [{ id: 'guest', label: t('connectGuest') }] : [])
+      .concat([{ id: 'test', label: t('test') }, { id: 'cancel', label: t('cancel') }]),
     async onButton(id, ctl) {
       if (id === 'cancel') return true;
       const guest = id === 'guest';
-      const cfg = toCfg(ctl.values(), guest);
-      if (!cfg.host) { ctl.setMsg(t('needHost'), 'err'); return false; }
+      const cfg = toConfig(type, c.id, ctl.values(), guest);
+      const missing = (type === 'webdav' && !cfg.url) || (type === 'nextcloud' && !cfg.base) || (type === 's3' && (!cfg.accessKey || !cfg.secretKey)) ||
+        (['smb', 'ftp', 'ftps', 'sftp'].indexOf(type) >= 0 && !cfg.host);
+      if (missing) { ctl.setMsg(t('needHost'), 'err'); return false; }
       ctl.setMsg(t('testing'));
       try {
         const res = await api.test(cfg);
-        ctl.setMsg(t('connectedOk') + ' — SMB ' + res.info.dialect + (res.info.guest ? ' (' + t('guest') + ')' : '') + (res.info.encrypted ? ' 🔒' : ''), 'ok');
+        const info = res.info || {};
+        ctl.setMsg(t('connectedOk') + (info.dialect ? ' — SMB ' + info.dialect : info.server ? ' — ' + info.server : '') + (info.guest ? ' (' + t('guest') + ')' : '') + (info.encrypted || info.tls ? ' 🔒' : ''), 'ok');
         if (id === 'test') return false;
       } catch (e) {
         ctl.setMsg(errText(e), 'err');
         if (id === 'test' || e.code === 'EAUTH') return false;
-        // Saving is still allowed when the server is offline right now.
         if (!(await confirmBox(t('saveAnyway'), errText(e)))) return false;
       }
       guestChosen = guest;
@@ -195,13 +314,23 @@ async function editConn(existing, preset) {
     },
   });
   if (r.button !== 'save' && r.button !== 'guest') return;
-  const cfg = toCfg(r.values, guestChosen);
-  if (!cfg.name) cfg.name = (preset && preset.name) || (cfg.share ? cfg.share + ' — ' + cfg.host : cfg.host);
+  const cfg = toConfig(type, c.id, r.values, guestChosen);
+  if (!cfg.name) cfg.name = (preset && preset.name) || defaultName(cfg);
+  saveConn(cfg);
+}
+
+async function saveConn(cfg) {
   const i = S.conns.findIndex((x) => x.id === cfg.id);
   if (i >= 0) S.conns[i] = cfg; else S.conns.push(cfg);
   await syncConnections().catch(() => {});
   S.sideSel = S.conns.findIndex((x) => x.id === cfg.id);
   openConn(cfg);
+}
+
+function addDlna(d) {
+  const existing = S.conns.find((x) => x.type === 'dlna' && x.location === d.location);
+  if (existing) return openConn(existing);
+  saveConn({ id: 'c' + Date.now().toString(36), type: 'dlna', name: d.name || d.host, host: d.host, location: d.location });
 }
 
 // Looks for SMB servers on the TV's network. Runs when the app opens and when
@@ -211,7 +340,9 @@ async function scanNetwork() {
   S.net.scanning = true;
   renderSide();
   try {
-    S.net.hosts = (await api.discover()).hosts;
+    const r = await api.discover();
+    S.net.hosts = r.hosts || [];
+    S.net.dlna = r.dlna || [];
   } catch (e) { /* keep the previous list */ }
   S.net.scanning = false;
   S.net.scanned = true;
@@ -219,16 +350,79 @@ async function scanNetwork() {
   renderSide();
 }
 
-async function settings() {
-  const r = await menu(t('settings'), [
-    { id: 'lang', label: t('language') + ': ' + (getLang() === 'fa' ? 'فارسی' : 'English'), icon: 'lang' },
-    { id: 'hidden', label: t('showHidden') + ': ' + (S.showHidden ? t('on') : t('off')), icon: 'eye' },
-    { id: 'chzoom', label: t('chZoom') + ': ' + (load('nf.chZoom', true) ? t('on') : t('off')), icon: 'search' },
-    { id: 'about', label: 'Netfiles ' + VERSION + ' — MIT', icon: 'info', disabled: true },
-  ]);
-  if (r === 'lang') { setLang(getLang() === 'fa' ? 'en' : 'fa'); render(); }
-  if (r === 'hidden') { S.showHidden = !S.showHidden; store('nf.hidden', S.showHidden); applyEntries(); render(); }
-  if (r === 'chzoom') { store('nf.chZoom', !load('nf.chZoom', true)); return settings(); }
+async function settings(startId) {
+  const g = settingsStore.get;
+  const onOff = (v) => (v ? t('on') : t('off'));
+  const langName = (LANGS.find((l) => l[0] === getLang()) || ['', getLang()])[1];
+  const subStyle = Object.assign({ size: 'm', bg: true }, load('nf.subStyle', {}));
+  const items = [
+    { id: 'lang', label: t('language'), sub: langName, icon: 'lang' },
+    { id: 'hidden', label: t('showHidden'), sub: onOff(g('hidden')), icon: 'eye', sep: true },
+    { id: 'confirmDelete', label: t('confirmDeleteSetting'), sub: onOff(g('confirmDelete')), icon: 'trash' },
+    { id: 'rememberLast', label: t('rememberLast'), sub: onOff(g('rememberLast')), icon: 'folder' },
+    { id: 'scanOnStart', label: t('scanOnStart'), sub: onOff(g('scanOnStart')), icon: 'wifi' },
+    { id: 'resume', label: t('resumeSetting'), sub: t('resume_' + g('resume')), icon: 'play', sep: true },
+    { id: 'autoNext', label: t('autoNext'), sub: onOff(g('autoNext')), icon: 'next' },
+    { id: 'skip', label: t('skipInterval'), sub: num(g('skip')) + ' ' + t('seconds'), icon: 'fwd15' },
+    { id: 'autoSubs', label: t('autoSubs'), sub: onOff(g('autoSubs')), icon: 'sub' },
+    { id: 'subSize', label: t('subSize'), sub: t('size_' + subStyle.size), icon: 'text' },
+    { id: 'subBg', label: t('subBg'), sub: onOff(subStyle.bg), icon: 'sub' },
+    { id: 'chZoom', label: t('chZoom'), sub: onOff(g('chZoom')), icon: 'search', sep: true },
+    { id: 'photoZoom', label: t('photoZoomSetting'), sub: g('photoZoom') === 'fill' ? t('zoomFill') : t('zoomFit'), icon: 'image' },
+    { id: 'slide', label: t('slideInterval'), sub: num(g('slide')) + ' ' + t('seconds'), icon: 'play' },
+    { id: 'clearHistory', label: t('clearHistory'), icon: 'refresh', sep: true },
+    { id: 'about', label: 'Netfiles ' + VERSION, sub: t('aboutText'), icon: 'info' },
+  ];
+  const r = await menu(t('settings'), items, startId);
+  if (!r) return;
+  const toggle = (k) => settingsStore.set(k, !g(k));
+  const pick = async (title, values, current, label) => {
+    const v = await menu(title, values.map((x) => ({ id: String(x), label: label(x), icon: 'check', checked: String(x) === String(current) })));
+    return v;
+  };
+  switch (r) {
+    case 'lang': {
+      const v = await menu(t('language'), LANGS.map((l) => ({ id: l[0], label: l[1], icon: 'lang', checked: l[0] === getLang() })));
+      if (v) { setLang(v); render(); }
+      break;
+    }
+    case 'hidden': toggle('hidden'); S.showHidden = g('hidden'); applyEntries(); render(); break;
+    case 'confirmDelete': case 'rememberLast': case 'scanOnStart': case 'autoNext': case 'autoSubs': case 'chZoom': toggle(r); break;
+    case 'resume': {
+      const v = await pick(t('resumeSetting'), ['ask', 'always', 'never'], g('resume'), (x) => t('resume_' + x));
+      if (v) settingsStore.set('resume', v);
+      break;
+    }
+    case 'skip': {
+      const v = await pick(t('skipInterval'), [5, 10, 15, 30, 60], g('skip'), (x) => num(x) + ' ' + t('seconds'));
+      if (v) settingsStore.set('skip', +v);
+      break;
+    }
+    case 'slide': {
+      const v = await pick(t('slideInterval'), [3, 5, 8, 10, 20, 30], g('slide'), (x) => num(x) + ' ' + t('seconds'));
+      if (v) settingsStore.set('slide', +v);
+      break;
+    }
+    case 'photoZoom': {
+      const v = await pick(t('photoZoomSetting'), ['fit', 'fill'], g('photoZoom'), (x) => (x === 'fill' ? t('zoomFill') : t('zoomFit')));
+      if (v) settingsStore.set('photoZoom', v);
+      break;
+    }
+    case 'subSize': {
+      const v = await pick(t('subSize'), ['s', 'm', 'l', 'xl'], subStyle.size, (x) => t('size_' + x));
+      if (v) { subStyle.size = v; store('nf.subStyle', subStyle); }
+      break;
+    }
+    case 'subBg': subStyle.bg = !subStyle.bg; store('nf.subStyle', subStyle); break;
+    case 'clearHistory':
+      if (await confirmBox(t('clearHistory'), t('clearHistoryConfirm'), t('yes'))) {
+        try { localStorage.removeItem('nf.pos'); } catch (e) { /* ignore */ }
+        toast(t('done'));
+      }
+      break;
+    default:
+  }
+  if (r !== 'about') settings(r);
 }
 
 // ---------------- jobs ----------------
@@ -350,6 +544,7 @@ function openConn(c) {
 
 async function openPath(path, keepSel, selName) {
   const seq = ++S.loadSeq;
+  store('nf.last', { c: S.cur.c, path });
   const prevName = keepSel && S.items[S.sel] ? S.items[S.sel].name : null;
   S.cur.path = path;
   S.loading = true;
@@ -452,7 +647,7 @@ function runSearch() {
     renderList();
     renderTop();
   };
-  sr.cancel = searchStream(S.cur.c, sr.scope === 'all' ? '/' : S.cur.path, qv, sr.scope === 'all' ? 'all' : 'sub', (m) => {
+  sr.cancel = searchStream(S.cur.c, S.cur.path, qv, sr.scope, (m) => {
     if (S.search !== sr) return;
     if (m.item) sr.results.push(m.item);
     if (m.scanned !== undefined) sr.scanned = m.scanned;
@@ -569,7 +764,7 @@ function renderGridView() {
   const totalRows = Math.ceil(S.items.length / cols);
   topRow = Math.max(0, Math.min(topRow, Math.max(0, totalRows - rows)));
   S.top = topRow * cols;
-  const rtl = getLang() === 'fa';
+  const rtl = isRtl();
   let html = '<div class="grid">';
   const end = Math.min(S.items.length, (topRow + rows + 1) * cols);
   for (let i = S.top; i < end; i++) {
@@ -603,7 +798,7 @@ function crumbs() {
   if (!S.cur) return '';
   const c = conn(S.cur.c);
   const parts = S.cur.path.split('/').filter(Boolean);
-  const sep = '<span class="sep">' + (getLang() === 'fa' ? '‹' : '›') + '</span>';
+  const sep = '<span class="sep">' + (isRtl() ? '‹' : '›') + '</span>';
   return '<bdi class="host">' + esc(c ? c.name : '') + '</bdi>' + parts.map((p) => sep + '<bdi>' + esc(p) + '</bdi>').join('');
 }
 
@@ -814,7 +1009,7 @@ async function itemMenu() {
     return;
   }
   if (r === 'delete') {
-    const ok = await confirmBox(t('del'), paths.length > 1 ? t('confirmDelete', { n: paths.length }) : t('confirmDeleteOne', { name: paths[0].split('/').pop() }), t('del'), true);
+    const ok = !settingsStore.get('confirmDelete') || await confirmBox(t('del'), paths.length > 1 ? t('confirmDelete', { n: paths.length }) : t('confirmDeleteOne', { name: paths[0].split('/').pop() }), t('del'), true);
     if (!ok) return;
     try {
       await api.remove(S.cur.c, paths);
@@ -1066,10 +1261,18 @@ export function startBrowser() {
   S.sideSel = 0;
   render();
   refreshJobs();
-  scanNetwork();
+  if (settingsStore.get('scanOnStart')) scanNetwork();
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && Date.now() - S.net.at > 60000) scanNetwork();
+    if (!document.hidden && settingsStore.get('scanOnStart') && Date.now() - S.net.at > 60000) scanNetwork();
   });
+  const last = load('nf.last', null);
+  const lc = last && settingsStore.get('rememberLast') ? conn(last.c) : null;
+  if (lc) {
+    S.cur = { c: lc.id, path: '/', stack: [] };
+    S.zone = 'list';
+    S.sideSel = S.conns.indexOf(lc);
+    openPath(last.path || '/');
+  }
 }
 
 export function showFatal(msg) {
