@@ -1,0 +1,240 @@
+'use strict';
+// Local HTTP API used by the TV UI (JSON) and by the TV media player (Range streams).
+const http = require('http');
+const crypto = require('crypto');
+const url = require('url');
+const SMBBackend = require('./backends/smb');
+const Jobs = require('./jobs');
+const { mimeOf } = require('./mime');
+const { toVtt, decode } = require('./subtitles');
+const { discover } = require('./discover');
+
+const VERSION = require('../version');
+const BACKENDS = { smb: SMBBackend };
+const STATUS = { ENOENT: 404, EACCES: 403, EPERM: 403, EAUTH: 401, EEXIST: 409, ENOTEMPTY: 409, EXDEV: 409, EBUSY: 423, ENOCONN: 404, EBADREQ: 400, EFBIG: 413, EINVAL: 400 };
+
+function create(opts) {
+  opts = opts || {};
+  const token = opts.token || crypto.randomBytes(16).toString('hex');
+  const conns = new Map(); // id -> { key, cfg, backend }
+
+  function makeBackend(cfg) {
+    const B = BACKENDS[cfg.type || 'smb'];
+    if (!B) throw Object.assign(new Error('Unsupported type ' + cfg.type), { code: 'EBADREQ' });
+    return new B(cfg);
+  }
+
+  function getBackend(id) {
+    const c = conns.get(String(id));
+    if (!c) throw Object.assign(new Error('Unknown connection'), { code: 'ENOCONN' });
+    return c.backend;
+  }
+
+  function setConnections(list) {
+    const seen = new Set();
+    for (const cfg of list || []) {
+      const id = String(cfg.id);
+      seen.add(id);
+      const key = JSON.stringify(cfg);
+      const old = conns.get(id);
+      if (old && old.key === key) continue;
+      if (old) old.backend.close().catch(() => {});
+      conns.set(id, { key, cfg, backend: makeBackend(cfg) });
+    }
+    for (const id of Array.from(conns.keys())) {
+      if (!seen.has(id)) { conns.get(id).backend.close().catch(() => {}); conns.delete(id); }
+    }
+  }
+
+  const jobs = new Jobs(getBackend);
+
+  function send(res, code, obj) {
+    const body = Buffer.from(JSON.stringify(obj));
+    res.writeHead(code, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Length': body.length,
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+    });
+    res.end(body);
+  }
+
+  function fail(res, e) {
+    const code = (e && e.code) || 'EIO';
+    if (res.headersSent) { res.destroy(); return; }
+    send(res, STATUS[code] || 500, { error: code, message: (e && e.message) || String(e) });
+  }
+
+  function body(req) {
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      let n = 0;
+      req.on('data', (d) => {
+        n += d.length;
+        if (n > 1048576) { reject(Object.assign(new Error('Body too large'), { code: 'EBADREQ' })); req.destroy(); return; }
+        chunks.push(d);
+      });
+      req.on('end', () => {
+        try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch (e) { reject(Object.assign(e, { code: 'EBADREQ' })); }
+      });
+      req.on('error', reject);
+    });
+  }
+
+  // /f/<conn>/<seg>/<seg>... -> { c, p }
+  function filePath(pathname, prefix) {
+    const segs = pathname.slice(prefix.length).split('/').map((s) => decodeURIComponent(s));
+    return { c: segs[0], p: '/' + segs.slice(1).filter(Boolean).join('/') };
+  }
+
+  async function stream(req, res, c, p) {
+    const b = getBackend(c);
+    const st = await b.stat(p);
+    if (st.isDirectory) throw Object.assign(new Error('Is a folder'), { code: 'EINVAL' });
+    const size = st.size;
+    let start = 0, end = size - 1, partial = false;
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (range && (range[1] || range[2])) {
+      partial = true;
+      if (range[1]) {
+        start = +range[1];
+        if (range[2]) end = Math.min(+range[2], size - 1);
+      } else {
+        start = Math.max(0, size - +range[2]);
+      }
+      if (start >= size || start > end) {
+        res.writeHead(416, { 'Content-Range': 'bytes */' + size, 'Access-Control-Allow-Origin': '*' });
+        return res.end();
+      }
+    }
+    const headers = {
+      'Content-Type': mimeOf(p),
+      'Accept-Ranges': 'bytes',
+      'Content-Length': size ? end - start + 1 : 0,
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+    };
+    if (partial) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + size;
+    res.writeHead(partial ? 206 : 200, headers);
+    if (req.method === 'HEAD' || !size) return res.end();
+    const rs = b.createReadStream(p, { start, end, parallel: 4 });
+    rs.on('error', () => res.destroy());
+    res.on('close', () => rs.destroy());
+    rs.pipe(res);
+  }
+
+  async function handle(req, res) {
+    const u = url.parse(req.url, true);
+    const q = u.query;
+    const path = u.pathname;
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': 'Content-Type, X-Token, Range',
+        'Access-Control-Allow-Methods': 'GET, POST, HEAD, OPTIONS',
+      });
+      return res.end();
+    }
+    if (path === '/api/ping') return send(res, 200, { ok: true, version: VERSION });
+    if ((q.t || req.headers['x-token']) !== token) return send(res, 401, { error: 'ETOKEN', message: 'Bad token' });
+
+    if (path.indexOf('/f/') === 0) {
+      const f = filePath(path, '/f/');
+      return stream(req, res, f.c, f.p);
+    }
+    if (path.indexOf('/sub/') === 0) {
+      const f = filePath(path, '/sub/');
+      const data = await getBackend(f.c).readFile(f.p, 4 * 1048576);
+      const vtt = Buffer.from(toVtt(data, f.p), 'utf8');
+      res.writeHead(200, { 'Content-Type': 'text/vtt; charset=utf-8', 'Content-Length': vtt.length, 'Access-Control-Allow-Origin': '*' });
+      return res.end(vtt);
+    }
+
+    switch (req.method + ' ' + path) {
+      case 'POST /api/connections': {
+        const b = await body(req);
+        setConnections(b.connections);
+        return send(res, 200, { ok: true });
+      }
+      case 'POST /api/test': {
+        const b = await body(req);
+        const be = makeBackend(b.connection || {});
+        try {
+          const info = await be.test();
+          const top = await be.list('/');
+          return send(res, 200, { ok: true, info, entries: top.length });
+        } finally {
+          be.close().catch(() => {});
+        }
+      }
+      case 'GET /api/list': {
+        const entries = await getBackend(q.c).list(q.p || '/');
+        return send(res, 200, { entries });
+      }
+      case 'GET /api/stat':
+        return send(res, 200, await getBackend(q.c).stat(q.p || '/'));
+      case 'GET /api/space':
+        return send(res, 200, (await getBackend(q.c).space(q.p || '/')) || {});
+      case 'GET /api/text': {
+        const data = await getBackend(q.c).readFile(q.p, 1048576);
+        return send(res, 200, { text: decode(data) });
+      }
+      case 'POST /api/mkdir': {
+        const b = await body(req);
+        await getBackend(b.c).mkdir(b.p);
+        return send(res, 200, { ok: true });
+      }
+      case 'POST /api/rename': {
+        const b = await body(req);
+        if (!b.name || /[\\/:*?"<>|]/.test(b.name)) throw Object.assign(new Error('Invalid name'), { code: 'EINVAL' });
+        const dir = b.p.replace(/\/[^/]*\/?$/, '');
+        await getBackend(b.c).rename(b.p, dir + '/' + b.name);
+        return send(res, 200, { ok: true });
+      }
+      case 'POST /api/delete': {
+        const b = await body(req);
+        const be = getBackend(b.c);
+        for (const p of b.paths || []) await be.remove(p);
+        return send(res, 200, { ok: true });
+      }
+      case 'POST /api/jobs': {
+        const b = await body(req);
+        getBackend(b.c);
+        getBackend(b.dest && b.dest.c);
+        return send(res, 200, { id: jobs.start({ op: b.op === 'move' ? 'move' : 'copy', c: String(b.c), paths: b.paths || [], dest: { c: String(b.dest.c), p: b.dest.p } }) });
+      }
+      case 'GET /api/jobs':
+        return send(res, 200, { jobs: jobs.list() });
+      case 'POST /api/jobs/cancel': {
+        const b = await body(req);
+        jobs.cancel(b.id);
+        return send(res, 200, { ok: true });
+      }
+      case 'POST /api/jobs/clear':
+        jobs.clear();
+        return send(res, 200, { ok: true });
+      case 'GET /api/discover':
+        return send(res, 200, { hosts: await discover() });
+      default:
+        return send(res, 404, { error: 'ENOENT', message: 'No such endpoint' });
+    }
+  }
+
+  const server = http.createServer((req, res) => {
+    handle(req, res).catch((e) => fail(res, e));
+  });
+  server.keepAliveTimeout = 60000;
+
+  return {
+    token,
+    server,
+    listen(port, host) {
+      return new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(port, host || '127.0.0.1', () => resolve(server.address().port));
+      });
+    },
+  };
+}
+
+module.exports = { create };

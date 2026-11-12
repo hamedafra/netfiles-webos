@@ -1,0 +1,17 @@
+{
+  "name": "netfiles-webos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-source network file manager for LG webOS TVs (SMB, streaming, copy/move)",
+  "license": "MIT",
+  "scripts": {
+    "dev": "node src/dev.js",
+    "test": "node test/unit.js",
+    "build": "node tools/build.js"
+  },
+  "devDependencies": {
+    "@webos-tools/cli": "3.2.6",
+    "esbuild": "0.25.10",
+    "vazirmatn": "33.0.3"
+  }
+}
