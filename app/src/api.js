@@ -141,6 +141,11 @@ export function searchStream(c, p, q, scope, onMsg, onError) {
 
 export const api = {
   touch: (c, p) => call('POST', '/api/touch', { c, p }),
+  cloud: () => call('GET', '/api/cloud'),
+  linkStart: (provider) => call('POST', '/api/link/start', { provider }),
+  linkWait: (id) => call('GET', '/api/link/wait', null, { id, ms: 25000 }),
+  linkCancel: (id) => call('POST', '/api/link/cancel', { id }),
+  updated: () => call('GET', '/api/updated'),
   setConnections: (connections) => { lastConnections = connections; return call('POST', '/api/connections', { connections }); },
   test: (connection) => call('POST', '/api/test', { connection }),
   list: (c, p) => call('GET', '/api/list', null, { c, p }),

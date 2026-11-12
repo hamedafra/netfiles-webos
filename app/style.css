@@ -364,3 +364,11 @@ html[dir='ltr'] .row .name { text-align: left; }
 .pbtn.on { color: var(--accent); }
 .pbtn.disabled { opacity: .3; }
 .pbtn.sel { background: var(--focus); color: var(--accent-ink); border-color: var(--focus); }
+
+/* ---------- cloud sign-in ---------- */
+.link-box { display: flex; gap: 44px; align-items: center; }
+.link-box .qr { width: 330px; height: 330px; flex: none; background: #fff; border-radius: 18px; padding: 10px; }
+.link-box .qr svg { width: 100%; height: 100%; display: block; }
+.link-txt { flex: 1; min-width: 0; }
+.link-url { direction: ltr; text-align: start; font-size: 30px; color: var(--accent); word-break: break-all; margin: 10px 0 18px; }
+.link-code { direction: ltr; font-size: 64px; font-weight: 700; letter-spacing: 8px; }

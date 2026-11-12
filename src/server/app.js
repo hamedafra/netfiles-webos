@@ -18,19 +18,25 @@ const BACKENDS = {
   webdav: () => require('./backends/webdav'),
   s3: () => require('./backends/s3'),
   dlna: () => require('./backends/dlna'),
+  onedrive: () => require('./backends/onedrive'),
+  dropbox: () => require('./backends/dropbox'),
+  gdrive: () => require('./backends/gdrive'),
+  mega: () => require('./backends/mega'),
 };
-const STATUS = { ENOENT: 404, EACCES: 403, EPERM: 403, EAUTH: 401, EEXIST: 409, ENOTEMPTY: 409, EXDEV: 409, EBUSY: 423, ENOCONN: 404, EBADREQ: 400, EFBIG: 413, EINVAL: 400 };
+const STATUS = { ENOKEY: 501, ENOENT: 404, EACCES: 403, EPERM: 403, EAUTH: 401, EEXIST: 409, ENOTEMPTY: 409, EXDEV: 409, EBUSY: 423, ENOCONN: 404, EBADREQ: 400, EFBIG: 413, EINVAL: 400 };
 
 function create(opts) {
   opts = opts || {};
   const token = opts.token || crypto.randomBytes(16).toString('hex');
   const conns = new Map(); // id -> { key, cfg, backend }
+  const updatedConfigs = new Map(); // id -> cfg with new tokens, picked up by the app
 
   function makeBackend(cfg) {
     const load = BACKENDS[cfg.type || 'smb'];
     if (!load) throw Object.assign(new Error('Unsupported type ' + cfg.type), { code: 'EBADREQ' });
     const B = load();
-    return new B(cfg);
+    // Cloud backends report refreshed tokens here; the app stores them.
+    return new B(Object.assign({}, cfg), { onConfig: (c) => { if (cfg.id) updatedConfigs.set(String(cfg.id), Object.assign({}, c)); } });
   }
 
   function getBackend(id) {
@@ -56,6 +62,9 @@ function create(opts) {
   }
 
   const jobs = new Jobs(getBackend);
+  const { Linker } = require('./cloud/link');
+  const oauth = require('./cloud/oauth');
+  const linker = new Linker();
 
   function send(res, code, obj) {
     const body = Buffer.from(JSON.stringify(obj));
@@ -261,6 +270,25 @@ function create(opts) {
         getBackend(b.c);
         getBackend(b.dest && b.dest.c);
         return send(res, 200, { id: jobs.start({ op: b.op === 'move' ? 'move' : 'copy', c: String(b.c), paths: b.paths || [], dest: { c: String(b.dest.c), p: b.dest.p } }) });
+      }
+      case 'GET /api/cloud':
+        return send(res, 200, { google: oauth.configured('google'), onedrive: oauth.configured('onedrive'), dropbox: oauth.configured('dropbox') });
+      case 'POST /api/link/start': {
+        const b = await body(req);
+        return send(res, 200, await linker.start(b.provider));
+      }
+      case 'GET /api/link/wait':
+        return send(res, 200, await linker.wait(q.id, Math.min(+q.ms || 25000, 50000)));
+      case 'POST /api/link/cancel': {
+        const b = await body(req);
+        linker.cancel(b.id);
+        return send(res, 200, { ok: true });
+      }
+      case 'GET /api/updated': {
+        const configs = Array.from(updatedConfigs.values());
+        updatedConfigs.clear();
+        for (const c of configs) { const e = conns.get(String(c.id)); if (e) { e.key = JSON.stringify(c); e.cfg = c; } }
+        return send(res, 200, { configs });
       }
       case 'GET /api/jobs':
         return send(res, 200, { jobs: jobs.list() });

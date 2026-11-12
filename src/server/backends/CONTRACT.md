@@ -60,3 +60,22 @@ Close idle connections after ~2 minutes.
 
 `node test/backend-contract.js '<cfg json>' [--readonly]` runs the shared
 checks against a live server. Every backend must pass it.
+
+## Cloud backends (onedrive, dropbox, gdrive, mega)
+
+Constructor signature: `new Backend(cfg, hooks)`. `hooks.onConfig(cfg)` must be
+called whenever stored credentials change (new access/refresh token), with the
+full updated cfg; the app saves it. OAuth cfg fields: `accessToken`,
+`refreshToken`, `expiresAt` (ms), `account` (email/name for display).
+
+Use `src/server/cloud/oauth.js` `TokenManager` (refresh + 401 retry) and
+`src/server/cloud/http.js` `request()` for HTTPS. Client IDs come from
+`src/server/cloud/keys.js` (empty until the user registers apps). For tests
+against a mock server, allow test-only cfg overrides of the API base URLs
+(e.g. `cfg.apiBase`, `cfg.contentBase`) and give a valid `accessToken` with a
+far `expiresAt` so no refresh is needed (or point `oauth.PROVIDERS[p].token`
+and `keys[p].clientId` at the mock inside the test script).
+
+Cloud names are case-insensitive on some services (OneDrive, Dropbox): keep
+the server's casing in listings. Google Drive allows duplicate names in one
+folder: make listed names unique (" (2)") and resolve paths with the same rule.

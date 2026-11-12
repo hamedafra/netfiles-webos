@@ -2,6 +2,7 @@
 import { api, fileUrl, searchStream } from './api';
 import { t, num, fmtSize, fmtDate, errText, getLang, setLang, isRtl, LANGS } from './i18n';
 import * as settingsStore from './settings';
+import qrcode from 'qrcode-generator';
 import { icon, kindOf } from './icons';
 import { K, setBase, esc, isBack, dirKey, dialog, confirmBox, prompt, menu, toast } from './ui';
 import { openPlayer } from './player';
@@ -132,9 +133,10 @@ async function sideActivate(long) {
 }
 
 async function connMenu(c) {
+  const cloud = !!CLOUD[c.type];
   const r = await menu(c.name || c.host, [
     { id: 'open', label: t('open'), icon: 'folder' },
-    { id: 'edit', label: t('edit'), icon: 'edit' },
+    { id: 'edit', label: cloud ? t('signInAgain') : t('edit'), icon: 'edit', disabled: c.type === 'dlna' },
     { id: 'remove', label: t('remove'), icon: 'trash' },
   ]);
   if (r === 'open') openConn(c);
@@ -157,7 +159,12 @@ const PROTOCOLS = [
   { id: 'nextcloud', label: 'Nextcloud / ownCloud', sub: 'p_nextcloud' },
   { id: 's3', label: 'S3', sub: 'p_s3' },
   { id: 'dlna', label: 'DLNA', sub: 'p_dlna' },
+  { id: 'gdrive', label: 'Google Drive', sub: 'p_gdrive', cloud: 'google' },
+  { id: 'onedrive', label: 'OneDrive', sub: 'p_onedrive', cloud: 'onedrive' },
+  { id: 'dropbox', label: 'Dropbox', sub: 'p_dropbox', cloud: 'dropbox' },
+  { id: 'mega', label: 'MEGA', sub: 'p_mega' },
 ];
+const CLOUD = { gdrive: 'google', onedrive: 'onedrive', dropbox: 'dropbox' };
 
 function protoLabel(c) {
   if (c.type === 'webdav' && c.flavor === 'nextcloud') return 'Nextcloud';
@@ -168,6 +175,8 @@ function protoLabel(c) {
 function connSubtitle(c) {
   const type = c.type || 'smb';
   if (type === 'dlna') return 'DLNA · ' + (c.host || '');
+  if (CLOUD[type]) return protoLabel(c) + (c.account ? ' · ' + c.account : '');
+  if (type === 'mega') return 'MEGA · ' + (c.email || '');
   if (type === 'webdav') return protoLabel(c) + ' · ' + (c.flavor === 'nextcloud' ? c.base : c.url);
   if (type === 's3') return 'S3 · ' + (c.bucket ? c.bucket + ' @ ' : '') + String(c.endpoint || 's3.amazonaws.com').replace(/^https?:\/\//, '');
   const defPort = { smb: 445, ftp: 21, ftps: c.implicit ? 990 : 21, sftp: 22 }[type];
@@ -207,6 +216,12 @@ function connFields(type, c) {
         F('password', t('appPassword'), { type: 'password', ltr: true, pair: 'end' }),
         name,
       ];
+    case 'mega':
+      return [
+        F('email', t('email'), { ltr: true, placeholder: 'name@example.com' }),
+        F('password', t('serverPass'), { type: 'password', ltr: true, pair: 'start' }),
+        Object.assign(name, { pair: 'end' }),
+      ];
     case 's3':
       return [
         F('endpoint', t('endpoint'), { ltr: true, pair: 'start', grow: 3, placeholder: 'https://s3.amazonaws.com' }),
@@ -245,6 +260,8 @@ function toConfig(type, id, v, guest) {
     }
     case 'webdav':
       return Object.assign(base, { type: 'webdav', url: String(v.url || '').trim(), user, password });
+    case 'mega':
+      return Object.assign(base, { type: 'mega', email: String(v.email || '').trim(), password: v.password || '' });
     case 'nextcloud': {
       const b = String(v.base || '').trim().replace(/\/+$/, '');
       const withScheme = /^https?:\/\//i.test(b) ? b : 'https://' + b;
@@ -259,6 +276,7 @@ function toConfig(type, id, v, guest) {
 
 function defaultName(cfg) {
   if (cfg.type === 's3') return cfg.bucket || 'S3';
+  if (cfg.type === 'mega') return 'MEGA — ' + cfg.email;
   if (cfg.type === 'webdav') return cfg.flavor === 'nextcloud' ? 'Nextcloud' : String(cfg.url).replace(/^https?:\/\//, '').replace(/\/.*$/, '');
   return cfg.share ? cfg.share + ' — ' + cfg.host : cfg.host;
 }
@@ -277,9 +295,10 @@ async function editConn(existing, preset) {
       return;
     }
   }
+  if (CLOUD[type]) return cloudSignIn(type, existing);
   const c = existing || Object.assign({}, preset || {});
   const guestOk = type === 'smb' || type === 'ftp' || type === 'ftps';
-  const hint = { smb: 'guestHint', ftp: 'anonHint', ftps: 'anonHint', sftp: 'sftpHint', webdav: 'webdavHint', nextcloud: 'ncHint', s3: 's3Hint' }[type];
+  const hint = { smb: 'guestHint', ftp: 'anonHint', ftps: 'anonHint', sftp: 'sftpHint', webdav: 'webdavHint', nextcloud: 'ncHint', s3: 's3Hint', mega: 'megaHint' }[type];
   const protoName = (PROTOCOLS.find((p) => p.id === type) || { label: type }).label;
   let guestChosen = false;
   const r = await dialog({
@@ -296,6 +315,7 @@ async function editConn(existing, preset) {
       const guest = id === 'guest';
       const cfg = toConfig(type, c.id, ctl.values(), guest);
       const missing = (type === 'webdav' && !cfg.url) || (type === 'nextcloud' && !cfg.base) || (type === 's3' && (!cfg.accessKey || !cfg.secretKey)) ||
+        (type === 'mega' && (!cfg.email || !cfg.password)) ||
         (['smb', 'ftp', 'ftps', 'sftp'].indexOf(type) >= 0 && !cfg.host);
       if (missing) { ctl.setMsg(t('needHost'), 'err'); return false; }
       ctl.setMsg(t('testing'));
@@ -317,6 +337,71 @@ async function editConn(existing, preset) {
   const cfg = toConfig(type, c.id, r.values, guestChosen);
   if (!cfg.name) cfg.name = (preset && preset.name) || defaultName(cfg);
   saveConn(cfg);
+}
+
+function qrSvg(text) {
+  const q = qrcode(0, 'M');
+  q.addData(text);
+  q.make();
+  return q.createSvgTag({ cellSize: 8, margin: 3, scalable: true });
+}
+
+// OAuth sign-in: OneDrive shows a device code; Google Drive and Dropbox show a
+// QR code for a sign-in page served by the TV on the home network.
+async function cloudSignIn(type, existing) {
+  const provider = CLOUD[type];
+  const name = (PROTOCOLS.find((p) => p.id === type) || {}).label;
+  let ready = {};
+  try { ready = await api.cloud(); } catch (e) { /* older service */ }
+  if (!ready[provider]) {
+    await dialog({ title: t('cloudTitle', { p: name }), text: t('cloudNoKey', { p: name }), buttons: [{ id: 'ok', label: t('ok'), primary: true }] });
+    return;
+  }
+  let link;
+  try { link = await api.linkStart(provider); } catch (e) { toast(errText(e), true); return; }
+  let body;
+  if (link.mode === 'device') {
+    body = '<div class="link-box"><div class="qr">' + qrSvg(link.verificationUri) + '</div><div class="link-txt"><p>' + esc(t('cloudDeviceSteps')) + '</p>' +
+      '<div class="link-url">' + esc(link.verificationUri.replace(/^https?:\/\//, '')) + '</div><div class="link-code">' + esc(link.userCode) + '</div></div></div>';
+  } else {
+    body = '<div class="link-box"><div class="qr">' + qrSvg(link.url) + '</div><div class="link-txt"><p>' + esc(t('cloudPhoneSteps')) + '</p>' +
+      '<div class="link-url">' + esc(link.url) + '</div><p class="hint">' + esc(t('cloudPhoneHint')) + '</p></div></div>';
+  }
+  let result = null;
+  await dialog({
+    title: t('cloudTitle', { p: name }),
+    html: body + '<div class="msg">' + esc(t('cloudWaiting')) + '</div>',
+    wide: true,
+    buttons: [{ id: 'cancel', label: t('cancel') }],
+    onOpen(ctl) {
+      (async () => {
+        for (;;) {
+          let r;
+          try { r = await api.linkWait(link.id); } catch (e) { r = { state: 'error', error: e }; }
+          if (!ctl.el.isConnected) return;
+          if (r.state === 'done') { result = r.cfg; ctl.close({ button: 'done' }); return; }
+          if (r.state === 'error') { ctl.setMsg(errText(r.error), 'err'); return; }
+        }
+      })();
+    },
+  });
+  if (!result) { api.linkCancel(link.id).catch(() => {}); return; }
+  const cfg = Object.assign(result, { id: existing ? existing.id : 'c' + Date.now().toString(36) });
+  if (existing && existing.name && existing.name !== result.name) cfg.name = existing.name;
+  saveConn(cfg);
+}
+
+// Cloud backends refresh tokens on their own; keep the stored copies current.
+async function syncUpdatedConfigs() {
+  try {
+    const r = await api.updated();
+    if (!r.configs || !r.configs.length) return;
+    for (const c of r.configs) {
+      const i = S.conns.findIndex((x) => x.id === c.id);
+      if (i >= 0) S.conns[i] = Object.assign({}, S.conns[i], c);
+    }
+    store('nf.conns', S.conns);
+  } catch (e) { /* ignore */ }
 }
 
 async function saveConn(cfg) {
@@ -557,6 +642,7 @@ async function openPath(path, keepSel, selName) {
     S.entries = r.entries;
     S.loading = false;
     applyEntries();
+    if (CLOUD[(conn(S.cur.c) || {}).type]) syncUpdatedConfigs();
     const want = selName || prevName;
     if (want) {
       const i = S.items.findIndex((x) => x.name === want);
@@ -1263,6 +1349,7 @@ export function startBrowser() {
   refreshJobs();
   if (settingsStore.get('scanOnStart')) scanNetwork();
   document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncUpdatedConfigs();
     if (!document.hidden && settingsStore.get('scanOnStart') && Date.now() - S.net.at > 60000) scanNetwork();
   });
   const last = load('nf.last', null);
