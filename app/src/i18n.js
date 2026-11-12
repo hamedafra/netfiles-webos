@@ -1,6 +1,15 @@
 // UI strings (Persian default, English), number/date/size formatting.
 const STR = {
   fa: {
+    zoom: 'بزرگ‌نمایی',
+    zoomFit: 'اندازهٔ صفحه',
+    zoomFill: 'پر کردن صفحه',
+    zoomActual: 'اندازهٔ واقعی (۱۰۰٪)',
+    zoomIn: 'بزرگ‌تر',
+    zoomOut: 'کوچک‌تر',
+    slideshow: 'نمایش خودکار',
+    slideshowStop: 'توقف نمایش خودکار',
+    chZoom: 'بزرگ‌نمایی عکس با دکمهٔ کانال',
     thisNetwork: 'در این شبکه',
     scanNoneShort: 'دستگاهی پیدا نشد',
     scanningShort: 'در حال جستجو…',
@@ -134,6 +143,15 @@ const STR = {
     },
   },
   en: {
+    zoom: 'Zoom',
+    zoomFit: 'Zoom to fit',
+    zoomFill: 'Fill screen',
+    zoomActual: 'Actual size (100%)',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    slideshow: 'Slideshow',
+    slideshowStop: 'Stop slideshow',
+    chZoom: 'Zoom photos with CH +/−',
     thisNetwork: 'This network',
     scanNoneShort: 'No devices found',
     scanningShort: 'Searching…',

@@ -221,10 +221,12 @@ async function settings() {
   const r = await menu(t('settings'), [
     { id: 'lang', label: t('language') + ': ' + (getLang() === 'fa' ? 'فارسی' : 'English'), icon: 'lang' },
     { id: 'hidden', label: t('showHidden') + ': ' + (S.showHidden ? t('on') : t('off')), icon: 'eye' },
+    { id: 'chzoom', label: t('chZoom') + ': ' + (load('nf.chZoom', true) ? t('on') : t('off')), icon: 'search' },
     { id: 'about', label: 'Netfiles ' + VERSION + ' — MIT', icon: 'info', disabled: true },
   ]);
   if (r === 'lang') { setLang(getLang() === 'fa' ? 'en' : 'fa'); render(); }
   if (r === 'hidden') { S.showHidden = !S.showHidden; store('nf.hidden', S.showHidden); applyEntries(); render(); }
+  if (r === 'chzoom') { store('nf.chZoom', !load('nf.chZoom', true)); return settings(); }
 }
 
 // ---------------- jobs ----------------
