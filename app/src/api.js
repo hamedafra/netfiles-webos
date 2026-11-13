@@ -109,18 +109,22 @@ async function rawCall(method, path, bodyObj, query) {
 
 // Streams search results (NDJSON). onMsg gets {item} / {scanned} / {done}.
 // Returns a function that cancels the search.
-export function searchStream(c, p, q, scope, onMsg, onError) {
+// Reads an NDJSON response line by line. Returns a cancel function.
+function ndjson(u, onMsg, onError, onEnd) {
   let cancelled = false, reader = null;
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const u = base + '/api/search?c=' + encodeURIComponent(c) + '&p=' + encodeURIComponent(p) + '&q=' + encodeURIComponent(q) + '&scope=' + scope;
   fetch(u, { headers: { 'X-Token': token }, signal: ctrl ? ctrl.signal : undefined }).then((res) => {
-    if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), { code: 'EIO' });
+    if (!res.ok) {
+      return res.json().catch(() => ({})).then((j) => {
+        throw Object.assign(new Error(j.message || 'HTTP ' + res.status), { code: j.error || 'EIO' });
+      });
+    }
     reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = '';
     const pump = () => reader.read().then((r) => {
       if (cancelled) return;
-      if (r.done) return;
+      if (r.done) { if (onEnd) onEnd(); return; }
       buf += dec.decode(r.value, { stream: true });
       let i;
       while ((i = buf.indexOf('\n')) >= 0) {
@@ -139,6 +143,15 @@ export function searchStream(c, p, q, scope, onMsg, onError) {
   };
 }
 
+export function searchStream(c, p, q, scope, onMsg, onError) {
+  return ndjson(base + '/api/search?c=' + encodeURIComponent(c) + '&p=' + encodeURIComponent(p) + '&q=' + encodeURIComponent(q) + '&scope=' + scope, onMsg, onError);
+}
+
+// Embedded subtitles of an MKV file: onMsg gets {s, e, text} / {s, e, pgs} / {done} / {error}.
+export function embeddedSubStream(c, p, track, from, onMsg, onError) {
+  return ndjson(base + '/api/media/subs?c=' + encodeURIComponent(c) + '&p=' + encodeURIComponent(p) + '&track=' + track + '&from=' + Math.floor(from || 0), onMsg, onError);
+}
+
 export const api = {
   touch: (c, p) => call('POST', '/api/touch', { c, p }),
   cloud: () => call('GET', '/api/cloud'),
@@ -150,6 +163,7 @@ export const api = {
   test: (connection) => call('POST', '/api/test', { connection }),
   list: (c, p) => call('GET', '/api/list', null, { c, p }),
   stat: (c, p) => call('GET', '/api/stat', null, { c, p }),
+  mediaTracks: (c, p) => call('GET', '/api/media/tracks', null, { c, p }),
   space: (c, p) => call('GET', '/api/space', null, { c, p }),
   text: (c, p) => call('GET', '/api/text', null, { c, p }),
   mkdir: (c, p) => call('POST', '/api/mkdir', { c, p }),

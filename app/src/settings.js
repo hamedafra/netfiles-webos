@@ -8,6 +8,7 @@ const DEFAULTS = {
   autoNext: true, // play the next file when one ends (repeat off)
   skip: 15, // seconds for the skip buttons and FF/RW
   autoSubs: true, // load a matching subtitle automatically
+  dtsConvert: true, // convert DTS sound to Dolby Digital while streaming (the TV has no DTS decoder)
   chZoom: true, // CH +/- zooms photos
   slide: 5, // slideshow seconds
   photoZoom: 'fit', // fit | fill

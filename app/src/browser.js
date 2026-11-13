@@ -469,6 +469,7 @@ async function settings(startId) {
     { id: 'autoNext', label: t('autoNext'), sub: onOff(g('autoNext')), icon: 'next' },
     { id: 'skip', label: t('skipInterval'), sub: num(g('skip')) + ' ' + t('seconds'), icon: 'fwd15' },
     { id: 'autoSubs', label: t('autoSubs'), sub: onOff(g('autoSubs')), icon: 'sub' },
+    { id: 'dtsConvert', label: t('dtsConvert'), sub: onOff(g('dtsConvert')), icon: 'audio' },
     { id: 'subSize', label: t('subSize'), sub: t('size_' + subStyle.size), icon: 'text' },
     { id: 'subBg', label: t('subBg'), sub: onOff(subStyle.bg), icon: 'sub' },
     { id: 'chZoom', label: t('chZoom'), sub: onOff(g('chZoom')), icon: 'search', sep: true },
@@ -492,7 +493,7 @@ async function settings(startId) {
       break;
     }
     case 'hidden': toggle('hidden'); S.showHidden = g('hidden'); applyEntries(); render(); break;
-    case 'confirmDelete': case 'rememberLast': case 'scanOnStart': case 'autoNext': case 'autoSubs': case 'chZoom': toggle(r); break;
+    case 'confirmDelete': case 'rememberLast': case 'scanOnStart': case 'autoNext': case 'autoSubs': case 'dtsConvert': case 'chZoom': toggle(r); break;
     case 'resume': {
       const v = await pick(t('resumeSetting'), ['ask', 'always', 'never'], g('resume'), (x) => t('resume_' + x));
       if (v) settingsStore.set('resume', v);

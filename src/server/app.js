@@ -7,6 +7,10 @@ const Jobs = require('./jobs');
 const { mimeOf } = require('./mime');
 const { toVtt, decode } = require('./subtitles');
 const { discover } = require('./discover');
+const { openReader } = require('./media/reader');
+const embedded = require('./media/embedded');
+const dtsStream = require('./media/dts-stream');
+const { readInfo: readMkvInfo } = require('./media/mkv');
 
 const VERSION = require('../version');
 // Protocol backends, loaded on first use. ftps uses the ftp backend with TLS.
@@ -107,7 +111,7 @@ function create(opts) {
     return { c: segs[0], p: '/' + segs.slice(1).filter(Boolean).join('/') };
   }
 
-  async function stream(req, res, c, p) {
+  async function stream(req, res, c, p, q) {
     const b = getBackend(c);
     const st = await b.stat(p);
     if (st.isDirectory) throw Object.assign(new Error('Is a folder'), { code: 'EINVAL' });
@@ -137,10 +141,97 @@ function create(opts) {
     if (partial) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + size;
     res.writeHead(partial ? 206 : 200, headers);
     if (req.method === 'HEAD' || !size) return res.end();
+    const conv = q && q.dts !== '0' && /\.(mkv|mk3d)$/i.test(p) ? await dtsPrep(c, p, b, st) : null;
+    if (conv) return streamConverted(res, b, p, conv, start, end);
     const rs = b.createReadStream(p, { start, end, parallel: 4 });
     rs.on('error', () => res.destroy());
     res.on('close', () => rs.destroy());
     rs.pipe(res);
+  }
+
+  // MKV files with DTS sound: per-file facts, cached (null = nothing to convert).
+  const dtsCache = new Map();
+  function dtsPrep(c, p, b, st) {
+    const key = c + '|' + p + '|' + st.size + '|' + (st.mtime || 0);
+    if (!dtsCache.has(key)) {
+      const job = (async () => {
+        const { openReader } = require('./media/reader');
+        const reader = await openReader(b, p);
+        try {
+          const info = await readMkvInfo(reader);
+          if (!info.tracks.some((t) => t.type === 'audio' && t.codec === 'A_DTS')) return null;
+          const prep = await dtsStream.prepare(reader, info);
+          return prep ? { prep, firstCluster: info.firstCluster } : null;
+        } finally {
+          reader.close();
+        }
+      })().catch((e) => { console.error('dts prepare', p, e.message); return null; });
+      dtsCache.set(key, job);
+      if (dtsCache.size > 32) dtsCache.delete(dtsCache.keys().next().value);
+    }
+    return dtsCache.get(key);
+  }
+
+  // Streams bytes start..end with the DTS track rewritten as AC-3 (same size and offsets).
+  function streamConverted(res, b, p, conv, start, end) {
+    const from = dtsStream.startFor(conv.prep, start, conv.firstCluster);
+    let pos = from, done = false;
+    const rs = b.createReadStream(p, { start: from, parallel: 4 });
+    const finish = () => { if (!done) { done = true; rs.destroy(); res.end(); } };
+    const tr = new dtsStream.Transformer(conv.prep, from, (buf) => {
+      if (done) return;
+      const s = pos, e = pos + buf.length; // [s, e)
+      pos = e;
+      if (e <= start) return;
+      const a = Math.max(s, start) - s, z = Math.min(e, end + 1) - s;
+      if (z > a && !res.write(buf.subarray(a, z))) rs.pause();
+      if (e > end) finish();
+    });
+    res.on('drain', () => { if (!done) rs.resume(); });
+    rs.on('data', (chunk) => { if (!done) tr.push(chunk); });
+    rs.on('end', () => { if (!done) { tr.end(); finish(); } });
+    rs.on('error', () => res.destroy());
+    res.on('close', () => { done = true; rs.destroy(); });
+  }
+
+  // Tracks of an MKV file (for the embedded subtitle menu).
+  async function mediaTracks(res, q) {
+    const reader = await openReader(getBackend(q.c), q.p);
+    try {
+      return send(res, 200, { tracks: await embedded.tracks(embedded.fileKey(q.c, q.p, reader), reader) });
+    } finally {
+      reader.close();
+    }
+  }
+
+  // One embedded subtitle track as NDJSON: {s, e, text} or {s, e, pgs}, then {done}.
+  async function mediaSubs(req, res, q) {
+    const reader = await openReader(getBackend(q.c), q.p);
+    let closed = false;
+    res.on('close', () => { closed = true; });
+    try {
+      const key = embedded.fileKey(q.c, q.p, reader);
+      await embedded.tracks(key, reader); // fail before the 200 if the file is not MKV
+      res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+      let batch = [];
+      const flush = () => { if (batch.length && !closed) res.write(batch.join('')); batch = []; };
+      const timer = setInterval(flush, 300);
+      try {
+        const r = await embedded.extract(key, reader, +q.track, +q.from * 1000 || 0, (o) => {
+          batch.push(JSON.stringify(o) + '\n');
+          if (batch.length >= 50) flush();
+        }, () => closed);
+        flush();
+        if (!closed) res.end(JSON.stringify({ done: true, count: r.count, indexed: r.indexed }) + '\n');
+      } catch (e) {
+        flush();
+        if (!closed) res.end(JSON.stringify({ error: e.code || 'EIO', message: e.message }) + '\n');
+      } finally {
+        clearInterval(timer);
+      }
+    } finally {
+      reader.close();
+    }
   }
 
   // Recursive name search, streamed as NDJSON so results show up while the
@@ -210,7 +301,7 @@ function create(opts) {
 
     if (path.indexOf('/f/') === 0) {
       const f = filePath(path, '/f/');
-      return stream(req, res, f.c, f.p);
+      return stream(req, res, f.c, f.p, q);
     }
     if (path.indexOf('/sub/') === 0) {
       const f = filePath(path, '/sub/');
@@ -241,6 +332,10 @@ function create(opts) {
         const entries = await getBackend(q.c).list(q.p || '/');
         return send(res, 200, { entries });
       }
+      case 'GET /api/media/tracks':
+        return mediaTracks(res, q);
+      case 'GET /api/media/subs':
+        return mediaSubs(req, res, q);
       case 'GET /api/stat':
         return send(res, 200, await getBackend(q.c).stat(q.p || '/'));
       case 'GET /api/space':

@@ -53,6 +53,12 @@ class SMBBackend {
     return this.client.createReadStream(share, rel, opts);
   }
 
+  // Random-access handle: { size, mtime, read(pos, len), close() }.
+  openRead(p) {
+    const { share, rel } = this.split(p);
+    return this.client.openRead(share, rel);
+  }
+
   async readFile(p, max) {
     const { share, rel } = this.split(p);
     const h = await this.client.openRead(share, rel);

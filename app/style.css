@@ -219,6 +219,8 @@ html[lang='zh'] body, html[lang='ja'] body, html[lang='ko'] body, html[lang='th'
 /* ---------- player ---------- */
 .player { background: #000; }
 .player video, .player audio { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
+.player canvas.pgs { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.player canvas.pgs[hidden] { display: none; }
 .player video::cue {
   font-family: 'Vazirmatn', sans-serif; font-size: 50px; line-height: 1.45;
   background: rgba(0, 0, 0, .55); color: #fff;

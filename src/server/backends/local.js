@@ -41,6 +41,21 @@ class LocalBackend {
     return { isDirectory: st.isDirectory(), size: st.isDirectory() ? 0 : st.size, mtime: st.mtimeMs };
   }
 
+  async openRead(p) {
+    const fh = await fs.promises.open(this.abs(p), 'r').catch((e) => { throw wrap(e); });
+    const st = await fh.stat();
+    return {
+      size: st.size,
+      mtime: st.mtimeMs,
+      async read(pos, len) {
+        const b = Buffer.alloc(len);
+        const r = await fh.read(b, 0, len, pos);
+        return b.subarray(0, r.bytesRead);
+      },
+      close() { return fh.close(); },
+    };
+  }
+
   createReadStream(p, opts) {
     return fs.createReadStream(this.abs(p), { start: (opts && opts.start) || 0, end: opts ? opts.end : undefined });
   }

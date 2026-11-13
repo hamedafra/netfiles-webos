@@ -54,6 +54,8 @@ Everything is streamed over the network; nothing is copied to the TV.
 - Owlfiles-style control bar: speed, subtitles, audio track, previous / −15 s / play / +15 s / next, playlist, repeat
 - Repeat off / all / one / shuffle; next and previous follow the folder's **current sort order** — or the search results when played from a search
 - Subtitles from `.srt`, `.vtt`, `.ass` / `.ssa` next to the video, picked automatically; size, background and delay adjustable; old Persian/Arabic **Windows-1256** subtitle files are decoded correctly
+- **Subtitles inside the file**: text (SRT/ASS/WebVTT) and Blu-ray image subtitles (**PGS**) in MKV, and text subtitles in MP4 — read straight from the file's index, so even a 90 GB remux shows them in a moment
+- **DTS sound on TVs without DTS**: LG TVs drop DTS audio (the film plays silently). Netfiles converts DTS, DTS-HD MA and DTS:X tracks in MKV files to **Dolby Digital 5.1** while streaming — nothing is copied or saved, the video is untouched, and seeking still works (can be turned off in Settings)
 - Resumes where you stopped (ask / always / never)
 
 **Photos**
@@ -214,6 +216,8 @@ Demo library and screenshots: `tools/demo/make-demo.sh` and `tools/demo/screensh
 - The service implements every protocol in JavaScript — including a complete **SMB 2/3 client** with NTLMv2, signing and encryption (`src/smb/`) — so it runs inside the sandbox of a non-rooted TV.
 - Files are read in parallel chunks and served to the TV's own media player as HTTP Range streams, so seeking in a 50 GB movie on a NAS is instant and nothing is written to the TV.
 - Each protocol is a backend with the same small interface ([`src/server/backends/CONTRACT.md`](src/server/backends/CONTRACT.md)) and passes the same shared test.
+- **DTS conversion** (`src/server/media/`): a JavaScript port of FFmpeg's DTS core decoder (bit-exact with FFmpeg's fixed-point output) and AC-3 encoder. While a DTS MKV streams to the TV, each DTS block is decoded and its sound re-encoded as AC-3 inside the same bytes; empty space becomes Void elements, so every element keeps its size and position and Range requests stay valid. The DTS-HD lossless extension is skipped (the TV could not play it anyway); the core is converted to 5.1 at 448–640 kbps.
+- **Embedded subtitles**: the MKV Cues index (or the MP4 sample table) gives the exact position of every subtitle line, so the service reads only those few kilobytes. PGS images are decoded and drawn on a canvas over the video.
 
 ## Limitations
 
@@ -221,7 +225,8 @@ Demo library and screenshots: `tools/demo/make-demo.sh` and `tools/demo/screensh
 - **NFS** is not supported: most NFS servers only accept privileged ports, which apps on a non-rooted TV cannot use.
 - **MEGA** accounts with two-step login are not supported yet.
 - **Google Drive** with the built-in key is limited by Google to 100 users unless the app is verified; use your own key to avoid this.
-- Playback is done by the TV's player, so unsupported codecs (for example DTS on some models) cannot be played.
+- Playback is done by the TV's player, so codecs the TV does not support cannot be played. DTS is the exception: it is converted (MKV files; DTS in MP4 or TS is not converted yet).
+- Embedded subtitles in files without an index are read only for files up to 4 GB; DVD (VobSub) image subtitles are not supported.
 
 ## Languages
 
@@ -233,10 +238,11 @@ Translations live in [`app/src/lang/`](app/src/lang); `node tools/check-lang.js`
 
 - Demo content in the screenshots: *Big Buck Bunny* (2008) and *Sintel* (2010) © Blender Foundation — [peach.blender.org](https://peach.blender.org/), [durian.blender.org](https://durian.blender.org/) — licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Other titles in the demo library are names of Blender open movies with empty placeholder files.
 - [Vazirmatn](https://github.com/rastikerdar/vazirmatn) font by Saber Rastikerdar (SIL Open Font License).
+- The DTS decoder and AC-3 encoder in `src/server/media/` (`dca.js`, `dca-tables.js`, `ac3enc.js`) are ports of [FFmpeg](https://ffmpeg.org/) code and are licensed under the [LGPL 2.1 or later](LICENSE.LGPL).
 - [ssh2](https://github.com/mscdex/ssh2) (MIT), [megajs](https://github.com/qgustavor/mega) (MIT), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), [esbuild](https://esbuild.github.io/) (MIT), [@webos-tools/cli](https://github.com/webos-tools/cli) (Apache-2.0).
 
 Netfiles is not affiliated with LG Electronics or with any of the services it connects to. All trademarks belong to their owners.
 
 ## License
 
-[MIT](LICENSE) © 2026 Hamed Afra
+[MIT](LICENSE) © 2026 Hamed Afra, except the FFmpeg-derived files listed under Credits, which are [LGPL-2.1-or-later](LICENSE.LGPL).

@@ -3,8 +3,9 @@
 //
 // The playlist is whatever list the user played from (the folder in its
 // current sort order, or search results), so next/previous follow it.
-import { api, fileUrl, subUrl } from './api';
-import { t, fmtTime, num } from './i18n';
+import { api, fileUrl, subUrl, embeddedSubStream } from './api';
+import { t, fmtTime, num, getLang } from './i18n';
+import { PgsTrack } from './pgs';
 import { icon, kindOf } from './icons';
 import { K, push, pop, h, esc, isBack, menu, dialog, toast } from './ui';
 import * as settings from './settings';
@@ -30,6 +31,29 @@ function savePos(key, sec, dur) {
 
 function stem(name) { return name.replace(/\.[^.]+$/, '').toLowerCase(); }
 function dirOf(path) { return path.replace(/\/[^/]*$/, ''); }
+
+// ISO 639-2 codes in Matroska files -> the 2-letter codes Intl.DisplayNames knows.
+const LANG2 = {
+  eng: 'en', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', por: 'pt', rus: 'ru', jpn: 'ja', chi: 'zh', zho: 'zh',
+  kor: 'ko', ara: 'ar', per: 'fa', fas: 'fa', tur: 'tr', hin: 'hi', heb: 'he', dut: 'nl', nld: 'nl', swe: 'sv', nor: 'no', nob: 'nb',
+  dan: 'da', fin: 'fi', pol: 'pl', cze: 'cs', ces: 'cs', hun: 'hu', gre: 'el', ell: 'el', rum: 'ro', ron: 'ro', tha: 'th', vie: 'vi',
+  ind: 'id', may: 'ms', msa: 'ms', ukr: 'uk', bul: 'bg', hrv: 'hr', srp: 'sr', slv: 'sl', slo: 'sk', slk: 'sk', ice: 'is', isl: 'is',
+  cat: 'ca', baq: 'eu', eus: 'eu', glg: 'gl', bur: 'my', mya: 'my', urd: 'ur', ben: 'bn', tam: 'ta', tel: 'te', fil: 'fil', est: 'et',
+  lav: 'lv', lit: 'lt',
+};
+function langBase(code) { const c = String(code || '').toLowerCase(); return LANG2[c] || c.split('-')[0]; }
+function langName(code) {
+  if (!code || code === 'und') return '';
+  const c = LANG2[code] || code;
+  if (typeof Intl === 'undefined' || !Intl.DisplayNames) return code;
+  for (const ui of [getLang(), 'en']) {
+    try {
+      const n = new Intl.DisplayNames([ui], { type: 'language' }).of(c);
+      if (n && n !== c) return n;
+    } catch (e) { /* bad locale or code */ }
+  }
+  return code;
+}
 
 function subtitleCandidates(videoName, entries) {
   const s = stem(videoName);
@@ -57,6 +81,10 @@ export function openPlayer(opts) {
   el.appendChild(media);
   const cueStyle = document.createElement('style');
   el.appendChild(cueStyle);
+  const pgsCanvas = document.createElement('canvas');
+  pgsCanvas.className = 'pgs';
+  pgsCanvas.hidden = true;
+  el.appendChild(pgsCanvas);
   const art = h('<div class="audio-art" hidden>' + icon('audio') + '<div class="an"></div></div>');
   el.appendChild(art);
 
@@ -92,6 +120,8 @@ export function openPlayer(opts) {
   let btnSel = playPos();
   let osdVisible = true, osdTimer = null;
   let subBlob = null, currentSub = null, subDelay = 0, subEntries = [];
+  // Embedded (in-file) subtitles: tracks of the current file, and what has been loaded.
+  let embSubs = [], embCache = {}, activeText = null, pgs = null, pgsShown = null, pgsRaf = 0;
   let pendingSeek = null, seekTimer = null, seekRepeat = 0;
   let curKey = '';
   const skip = settings.get('skip');
@@ -196,7 +226,7 @@ export function openPlayer(opts) {
     return dirCache[dir];
   }
 
-  function currentTrack() { return media.textTracks.length ? media.textTracks[media.textTracks.length - 1] : null; }
+  function currentTrack() { return activeText; }
 
   function shiftCues(track, delta) {
     if (!track || !track.cues || !delta) return;
@@ -207,13 +237,23 @@ export function openPlayer(opts) {
     }
   }
 
-  function setSub(entry) {
+  function hideSubs() {
+    if (activeText) { activeText.mode = 'disabled'; activeText = null; }
     const old = media.querySelector('track');
     if (old) media.removeChild(old);
     if (subBlob) { URL.revokeObjectURL(subBlob); subBlob = null; }
+    pgs = null;
+    pgsShown = null;
+    cancelAnimationFrame(pgsRaf);
+    pgsCanvas.hidden = true;
+  }
+
+  function setSub(entry) {
+    hideSubs();
     currentSub = entry;
     renderButtons();
     if (!entry) return;
+    if (entry.track) { setEmbedded(entry); return; }
     const dir = dirOf(playlist[index].path);
     fetch(subUrl(opts.c, dir + '/' + entry.name)).then((r) => {
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -227,16 +267,103 @@ export function openPlayer(opts) {
       tr.srclang = 'fa';
       tr.src = subBlob;
       tr.default = true;
-      tr.addEventListener('load', () => shiftCues(currentTrack(), subDelay));
+      tr.addEventListener('load', () => shiftCues(tr.track, subDelay));
       media.appendChild(tr);
-      if (currentTrack()) currentTrack().mode = 'showing';
+      activeText = tr.track;
+      activeText.mode = 'showing';
     }).catch((e) => toast(t('subtitles') + ': ' + e.message, true));
+  }
+
+  // Loads an embedded track once (streamed from the service, nearest lines first) and shows it.
+  function setEmbedded(entry) {
+    const tr = entry.track;
+    let cache = embCache[tr.num];
+    if (!cache) {
+      cache = embCache[tr.num] = { delay: subDelay, done: false };
+      if (tr.sub === 'text') {
+        cache.tt = media.addTextTrack('subtitles', entry.name, langBase(tr.lang));
+        cache.tt.mode = 'disabled';
+      } else {
+        cache.pgs = new PgsTrack();
+      }
+      cache.stop = embeddedSubStream(opts.c, playlist[index].path, tr.num, media.currentTime, (m) => {
+        if (m.error) {
+          if (currentSub === entry) toast(t('subtitles') + ': ' + (m.error === 'ENOINDEX' ? t('subNoIndex') : m.message), true);
+          return;
+        }
+        if (m.done) { cache.done = true; return; }
+        if (cache.tt) {
+          const end = m.e >= 0 ? m.e : m.s + 4000;
+          try { cache.tt.addCue(new VTTCue(Math.max(0, m.s / 1000 + cache.delay), Math.max(0, end / 1000 + cache.delay), m.text)); } catch (e) { /* bad cue */ }
+        } else {
+          cache.pgs.add(m);
+        }
+      }, (e) => { if (currentSub === entry) toast(t('subtitles') + ': ' + e.message, true); });
+    }
+    if (cache.tt) {
+      if (cache.delay !== subDelay) { shiftCues(cache.tt, subDelay - cache.delay); cache.delay = subDelay; }
+      activeText = cache.tt;
+      activeText.mode = 'showing';
+    } else {
+      pgs = cache.pgs;
+      pgsCanvas.hidden = false;
+      pgsLoop();
+    }
+  }
+
+  // Image subtitles: draw the display set active at the current time.
+  function pgsLoop() {
+    cancelAnimationFrame(pgsRaf);
+    if (!pgs) return;
+    const i = pgs.activeAt((media.currentTime - subDelay) * 1000);
+    const set = i >= 0 ? pgs.sets[i] : null;
+    if (set !== pgsShown) {
+      pgsShown = set;
+      if (set) pgs.draw(i, pgsCanvas);
+      else pgsCanvas.getContext('2d').clearRect(0, 0, pgsCanvas.width, pgsCanvas.height);
+    }
+    pgsRaf = requestAnimationFrame(pgsLoop);
+  }
+
+  function resetEmbedded() {
+    Object.keys(embCache).forEach((k) => {
+      const c = embCache[k];
+      if (c.stop) c.stop();
+      if (c.tt) {
+        c.tt.mode = 'disabled';
+        while (c.tt.cues && c.tt.cues.length) c.tt.removeCue(c.tt.cues[0]);
+      }
+    });
+    embCache = {};
+    embSubs = [];
+  }
+
+  function embeddedLabel(tr, i) {
+    const parts = [langName(tr.lang) || t('subtitles') + ' ' + num(i + 1)];
+    if (tr.name) parts.push(tr.name);
+    if (tr.forced) parts.push(t('forcedSub'));
+    if (tr.sub === 'pgs' && !/pgs/i.test(tr.name)) parts.push('PGS');
+    return parts.join(' · ');
+  }
+
+  // Forced track first, then one in the app's language (text before image),
+  // but only when the film's own audio is in another language.
+  function pickEmbedded(list, tracks) {
+    const forced = list.filter((e) => e.track.forced);
+    if (forced.length) return forced[0];
+    const audio = tracks.filter((x) => x.type === 'audio');
+    const main = audio.filter((x) => x.isDefault)[0] || audio[0];
+    if (main && langBase(main.lang) === getLang()) return null;
+    const mine = list.filter((e) => langBase(e.track.lang) === getLang());
+    mine.sort((a, b) => (a.track.sub === 'text' ? 0 : 1) - (b.track.sub === 'text' ? 0 : 1));
+    return mine[0] || null;
   }
 
   async function subMenu() {
     const subs = subEntries;
     const items = [{ id: 'off', label: t('subOff'), icon: 'sub', checked: !currentSub }];
-    subs.forEach((s, i) => items.push({ id: 't' + i, label: s.name, icon: 'sub', checked: !!currentSub && currentSub.name === s.name }));
+    embSubs.forEach((s, i) => items.push({ id: 'e' + i, label: s.name, icon: 'sub', checked: currentSub === s }));
+    subs.forEach((s, i) => items.push({ id: 't' + i, label: s.name, icon: 'sub', checked: !!currentSub && !currentSub.track && currentSub.name === s.name }));
     items.push(
       { id: 'size', label: t('subSize') + ': ' + t('size_' + subStyle.size), icon: 'text' },
       { id: 'bg', label: t('subBg') + ': ' + (subStyle.bg ? t('on') : t('off')), icon: 'sub' },
@@ -245,6 +372,7 @@ export function openPlayer(opts) {
     const r = await menu(t('subtitles'), items);
     if (!r) return;
     if (r === 'off') setSub(null);
+    else if (r[0] === 'e') setSub(embSubs[+r.slice(1)]);
     else if (r[0] === 't') setSub(subs[+r.slice(1)]);
     else if (r === 'size') {
       const s = await menu(t('subSize'), ['s', 'm', 'l', 'xl'].map((k) => ({ id: k, label: t('size_' + k), icon: 'text', checked: subStyle.size === k })));
@@ -261,6 +389,7 @@ export function openPlayer(opts) {
       if (d !== null) {
         shiftCues(currentTrack(), +d - subDelay);
         subDelay = +d;
+        if (currentSub && currentSub.track && embCache[currentSub.track.num]) embCache[currentSub.track.num].delay = subDelay;
       }
       subMenu();
     }
@@ -311,17 +440,22 @@ export function openPlayer(opts) {
     subDelay = 0;
     subEntries = [];
     setSub(null);
-    media.src = fileUrl(opts.c, entry.path);
+    resetEmbedded();
+    media.src = fileUrl(opts.c, entry.path) + (settings.get('dtsConvert') ? '' : '&dts=0');
     const resumeMode = settings.get('resume');
     const saved = resumeMode === 'never' ? null : load(POS_KEY, {})[curKey];
     const begin = () => {
       media.play().catch(() => {});
       if (kind === 'video') {
-        siblings(dirOf(entry.path)).then((list) => {
+        const inFile = /\.(mkv|mk3d|webm|mp4|m4v|mov)$/i.test(entry.name) ? api.mediaTracks(opts.c, entry.path).then((r) => r.tracks, () => []) : Promise.resolve([]);
+        Promise.all([siblings(dirOf(entry.path)), inFile]).then((res) => {
           if (playlist[index] !== entry) return;
-          const c = subtitleCandidates(entry.name, list);
+          const c = subtitleCandidates(entry.name, res[0]);
           subEntries = c.all;
-          if (c.matching.length && settings.get('autoSubs')) setSub(c.matching[0]);
+          embSubs = res[1].filter((x) => x.sub).map((x, i) => ({ track: x, name: embeddedLabel(x, i) }));
+          if (!settings.get('autoSubs') || currentSub) return;
+          const pick = c.matching.length ? c.matching[0] : pickEmbedded(embSubs, res[1]);
+          if (pick) setSub(pick);
         });
       }
     };
@@ -401,7 +535,8 @@ export function openPlayer(opts) {
     media.pause();
     media.removeAttribute('src');
     try { media.load(); } catch (e) { /* ignore */ }
-    if (subBlob) URL.revokeObjectURL(subBlob);
+    hideSubs();
+    resetEmbedded();
     pop(layer);
   }
 
