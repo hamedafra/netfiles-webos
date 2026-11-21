@@ -41,6 +41,7 @@ Everything is streamed over the network; nothing is copied to the TV.
 - Finds SMB computers and DLNA media servers on the home network by itself
 - Works on **non-rooted TVs** (Developer Mode): everything is plain JavaScript, no native binaries
 - Saved servers, guest/anonymous login, automatic reconnect
+- **Wake-on-LAN**: a sleeping PC or NAS is woken with a magic packet when it does not answer (the MAC address is filled in automatically after the first connection)
 
 **Files**
 - List and grid views, image thumbnails, sort by name / date / size / type, folders first
@@ -56,7 +57,8 @@ Everything is streamed over the network; nothing is copied to the TV.
 - Subtitles from `.srt`, `.vtt`, `.ass` / `.ssa` next to the video, picked automatically; size, background and delay adjustable; old Persian/Arabic **Windows-1256** subtitle files are decoded correctly
 - **Subtitles inside the file**: text (SRT/ASS/WebVTT) and Blu-ray image subtitles (**PGS**) in MKV, and text subtitles in MP4 — read straight from the file's index, so even a 90 GB remux shows them in a moment
 - **DTS sound on TVs without DTS**: LG TVs drop DTS audio (the film plays silently). Netfiles converts DTS, DTS-HD MA and DTS:X tracks in MKV files to **Dolby Digital 5.1** while streaming — nothing is copied or saved, the video is untouched, and seeking still works (can be turned off in Settings)
-- Resumes where you stopped (ask / always / never)
+- Resumes where you stopped (ask / always / never); videos are marked as **watched** when they end (or by hand), and started ones show a progress bar
+- **Subtitle language** setting (automatic, none, or a language) and automatic **forced subtitles**
 
 **Photos**
 - Full-screen viewer and slideshow
