@@ -221,10 +221,6 @@ html[lang='zh'] body, html[lang='ja'] body, html[lang='ko'] body, html[lang='th'
 .player video, .player audio { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
 .player canvas.pgs { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .player canvas.pgs[hidden] { display: none; }
-.player video::cue {
-  font-family: 'Vazirmatn', sans-serif; font-size: 50px; line-height: 1.45;
-  background: rgba(0, 0, 0, .55); color: #fff;
-}
 .osd {
   position: absolute; left: 0; right: 0; bottom: 0; padding: 150px 80px 56px;
   background: linear-gradient(transparent, rgba(0, 0, 0, .85));
@@ -374,3 +370,12 @@ html[dir='ltr'] .row .name { text-align: left; }
 .link-txt { flex: 1; min-width: 0; }
 .link-url { direction: ltr; text-align: start; font-size: 30px; color: var(--accent); word-break: break-all; margin: 10px 0 18px; }
 .link-code { direction: ltr; font-size: 64px; font-weight: 700; letter-spacing: 8px; }
+
+/* watched / in-progress marks */
+.row .wmark { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; }
+.row .wmark .ic, .row .wmark svg { width: 26px; height: 26px; }
+.row .wprog { flex: none; width: 90px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.row .wprog i, .tile .wprog i { display: block; height: 100%; background: var(--accent); }
+.tile .wmark { position: absolute; top: 10px; inset-inline-end: 10px; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; z-index: 2; }
+.tile .wmark svg { width: 28px; height: 28px; }
+.tile .wprog { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: rgba(0, 0, 0, .5); z-index: 2; }

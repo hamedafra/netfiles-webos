@@ -7,6 +7,7 @@ const Jobs = require('./jobs');
 const { mimeOf } = require('./mime');
 const { toVtt, decode } = require('./subtitles');
 const { discover } = require('./discover');
+const wol = require('./wol');
 const { openReader } = require('./media/reader');
 const embedded = require('./media/embedded');
 const dtsStream = require('./media/dts-stream');
@@ -332,6 +333,12 @@ function create(opts) {
         const entries = await getBackend(q.c).list(q.p || '/');
         return send(res, 200, { entries });
       }
+      case 'POST /api/wol': {
+        const b = await body(req);
+        return send(res, 200, Object.assign({ ok: true }, await wol.wake(b.mac, b.host)));
+      }
+      case 'GET /api/arp':
+        return send(res, 200, { mac: await wol.arp(q.host) });
       case 'GET /api/media/tracks':
         return mediaTracks(res, q);
       case 'GET /api/media/subs':

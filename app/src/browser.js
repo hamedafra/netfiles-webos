@@ -7,6 +7,8 @@ import { icon, kindOf } from './icons';
 import { K, setBase, esc, isBack, dirKey, dialog, confirmBox, prompt, menu, toast } from './ui';
 import { openPlayer } from './player';
 import { openPhotos, openText } from './viewer';
+import { isWatched, setWatched, progress, clearAll as clearWatched } from './watched';
+import { SUB_LANGS, langName } from './langs';
 
 const VERSION = __VERSION__;
 const $ = (id) => document.getElementById(id);
@@ -137,10 +139,14 @@ async function connMenu(c) {
   const r = await menu(c.name || c.host, [
     { id: 'open', label: t('open'), icon: 'folder' },
     { id: 'edit', label: cloud ? t('signInAgain') : t('edit'), icon: 'edit', disabled: c.type === 'dlna' },
+    ...(WOL_TYPES.indexOf(c.type || 'smb') >= 0 ? [{ id: 'wake', label: t('wakeUp'), sub: c.mac || t('macUnknown'), icon: 'wifi', disabled: !c.mac }] : []),
     { id: 'remove', label: t('remove'), icon: 'trash' },
   ]);
   if (r === 'open') openConn(c);
   if (r === 'edit') editConn(c);
+  if (r === 'wake') {
+    try { await api.wol(c.mac, c.host); toast(t('wakeSent')); } catch (e) { toast(errText(e), true); }
+  }
   if (r === 'remove' && await confirmBox(t('remove'), t('confirmRemoveServer', { name: c.name || c.host }), t('remove'), true)) {
     S.conns = S.conns.filter((x) => x.id !== c.id);
     if (S.cur && S.cur.c === c.id) { S.cur = null; S.zone = 'side'; }
@@ -199,6 +205,7 @@ function connFields(type, c) {
         Object.assign(name, { pair: 'start' }),
         F('path', t('startFolder'), { ltr: true, pair: 'end', placeholder: '/' }),
       ];
+      fields.push(F('mac', t('macAddress'), { ltr: true, placeholder: t('macAuto') }));
       if (type === 'ftps') fields.push({ key: 'tls', label: t('tlsMode'), value: c.implicit ? 'implicit' : 'explicit', options: [{ v: 'explicit', l: t('tlsExplicit') }, { v: 'implicit', l: t('tlsImplicit') }] });
       return fields;
     }
@@ -239,8 +246,16 @@ function connFields(type, c) {
         F('password', t('serverPass'), { type: 'password', ltr: true, pair: 'end' }),
         Object.assign(name, { pair: 'start' }),
         F('share', t('serverShare'), { ltr: true, pair: 'end', placeholder: t('optional') }),
+        F('mac', t('macAddress'), { ltr: true, placeholder: t('macAuto') }),
       ];
   }
+}
+
+// "AA-BB-CC-DD-EE-FF", "aabb.ccdd.eeff", ... -> "aa:bb:cc:dd:ee:ff"; '' if empty; null if invalid.
+function normMac(v) {
+  const hex = String(v || '').toLowerCase().replace(/[^0-9a-f]/g, '');
+  if (!String(v || '').trim()) return '';
+  return hex.length === 12 ? hex.match(/../g).join(':') : null;
 }
 
 function cleanHost(v) {
@@ -256,7 +271,7 @@ function toConfig(type, id, v, guest) {
   switch (type) {
     case 'ftp': case 'ftps': case 'sftp': {
       const implicit = type === 'ftps' && v.tls === 'implicit';
-      return Object.assign(base, { type, host: cleanHost(v.host), port: parseInt(v.port, 10) || (type === 'sftp' ? 22 : implicit ? 990 : 21), user, password, path: folder(v.path), implicit });
+      return Object.assign(base, { type, host: cleanHost(v.host), port: parseInt(v.port, 10) || (type === 'sftp' ? 22 : implicit ? 990 : 21), user, password, path: folder(v.path), implicit, mac: normMac(v.mac) });
     }
     case 'webdav':
       return Object.assign(base, { type: 'webdav', url: String(v.url || '').trim(), user, password });
@@ -270,7 +285,7 @@ function toConfig(type, id, v, guest) {
     case 's3':
       return Object.assign(base, { type: 's3', endpoint: String(v.endpoint || '').trim() || 'https://s3.amazonaws.com', region: String(v.region || '').trim(), accessKey: String(v.accessKey || '').trim(), secretKey: v.secretKey || '', bucket: String(v.bucket || '').trim().replace(/^\/+|\/+$/g, '') });
     default:
-      return Object.assign(base, { type: 'smb', host: cleanHost(v.host), port: parseInt(v.port, 10) || 445, user, password, share: String(v.share || '').trim().replace(/^[\\/]+|[\\/]+$/g, '') });
+      return Object.assign(base, { type: 'smb', host: cleanHost(v.host), port: parseInt(v.port, 10) || 445, user, password, share: String(v.share || '').trim().replace(/^[\\/]+|[\\/]+$/g, ''), mac: normMac(v.mac) });
   }
 }
 
@@ -318,6 +333,7 @@ async function editConn(existing, preset) {
         (type === 'mega' && (!cfg.email || !cfg.password)) ||
         (['smb', 'ftp', 'ftps', 'sftp'].indexOf(type) >= 0 && !cfg.host);
       if (missing) { ctl.setMsg(t('needHost'), 'err'); return false; }
+      if (cfg.mac === null) { ctl.setMsg(t('badMac'), 'err'); return false; }
       ctl.setMsg(t('testing'));
       try {
         const res = await api.test(cfg);
@@ -454,6 +470,12 @@ async function scanNetwork() {
   renderSide();
 }
 
+function subLangLabel(v) {
+  if (!v || v === 'auto') return t('subLangAuto');
+  if (v === 'none') return t('subLangNone');
+  return langName(v) || v;
+}
+
 async function settings(startId) {
   const g = settingsStore.get;
   const onOff = (v) => (v ? t('on') : t('off'));
@@ -469,6 +491,8 @@ async function settings(startId) {
     { id: 'autoNext', label: t('autoNext'), sub: onOff(g('autoNext')), icon: 'next' },
     { id: 'skip', label: t('skipInterval'), sub: num(g('skip')) + ' ' + t('seconds'), icon: 'fwd15' },
     { id: 'autoSubs', label: t('autoSubs'), sub: onOff(g('autoSubs')), icon: 'sub' },
+    { id: 'subLang', label: t('subLang'), sub: subLangLabel(g('subLang')), icon: 'lang' },
+    { id: 'forcedSubs', label: t('forcedSubs'), sub: onOff(g('forcedSubs')), icon: 'sub' },
     { id: 'dtsConvert', label: t('dtsConvert'), sub: onOff(g('dtsConvert')), icon: 'audio' },
     { id: 'subSize', label: t('subSize'), sub: t('size_' + subStyle.size), icon: 'text' },
     { id: 'subBg', label: t('subBg'), sub: onOff(subStyle.bg), icon: 'sub' },
@@ -493,7 +517,12 @@ async function settings(startId) {
       break;
     }
     case 'hidden': toggle('hidden'); S.showHidden = g('hidden'); applyEntries(); render(); break;
-    case 'confirmDelete': case 'rememberLast': case 'scanOnStart': case 'autoNext': case 'autoSubs': case 'dtsConvert': case 'chZoom': toggle(r); break;
+    case 'confirmDelete': case 'rememberLast': case 'scanOnStart': case 'autoNext': case 'autoSubs': case 'forcedSubs': case 'dtsConvert': case 'chZoom': toggle(r); break;
+    case 'subLang': {
+      const v = await pick(t('subLang'), ['auto', 'none'].concat(SUB_LANGS), g('subLang'), subLangLabel);
+      if (v) settingsStore.set('subLang', v);
+      break;
+    }
     case 'resume': {
       const v = await pick(t('resumeSetting'), ['ask', 'always', 'never'], g('resume'), (x) => t('resume_' + x));
       if (v) settingsStore.set('resume', v);
@@ -529,6 +558,7 @@ async function settings(startId) {
     case 'clearHistory':
       if (await confirmBox(t('clearHistory'), t('clearHistoryConfirm'), t('yes'))) {
         try { localStorage.removeItem('nf.pos'); } catch (e) { /* ignore */ }
+        clearWatched();
         toast(t('done'));
       }
       break;
@@ -661,6 +691,7 @@ async function openPath(path, keepSel, selName) {
   S.cur.path = path;
   S.loading = true;
   S.error = null;
+  S.waking = null;
   if (!keepSel) { S.items = []; S.sel = 0; S.top = 0; }
   render();
   try {
@@ -675,12 +706,60 @@ async function openPath(path, keepSel, selName) {
       const i = S.items.findIndex((x) => x.name === want);
       if (i >= 0) S.sel = i;
     }
+    learnMac(conn(S.cur.c));
   } catch (e) {
     if (seq !== S.loadSeq) return;
+    if (await wakeAndRetry(e, seq, path, keepSel, selName)) return;
     S.loading = false;
     S.error = e;
   }
   render();
+}
+
+// ---------------- Wake-on-LAN ----------------
+const WOL_TYPES = ['smb', 'ftp', 'ftps', 'sftp'];
+const WAKE_CODES = ['ETIMEDOUT', 'EHOSTUNREACH', 'EHOSTDOWN', 'ENETUNREACH', 'ECONNREFUSED'];
+const arpTried = {};
+
+// Remembers the server's MAC address (from the TV's ARP table) after it answered once.
+function learnMac(c) {
+  if (!c || c.mac || arpTried[c.id] || WOL_TYPES.indexOf(c.type || 'smb') < 0 || !c.host) return;
+  arpTried[c.id] = true;
+  api.arp(c.host).then((r) => {
+    if (!r || !r.mac || c.mac) return;
+    c.mac = r.mac;
+    syncConnections().catch(() => {});
+  }, () => {});
+}
+
+// A server that does not answer and has a MAC address: send a magic packet and
+// try again until it is up (or two minutes pass, or the user goes elsewhere).
+async function wakeAndRetry(err, seq, path, keepSel, selName) {
+  const c = conn(S.cur.c);
+  if (!c || !c.mac || c.wol === false || WAKE_CODES.indexOf(err.code) < 0) return false;
+  if (S.wokeAt && S.wokeAt[c.id] && Date.now() - S.wokeAt[c.id] < 120000) return false;
+  S.wokeAt = S.wokeAt || {};
+  S.wokeAt[c.id] = Date.now();
+  S.waking = c.name || c.host;
+  render();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let lastSend = 0;
+  try {
+    while (seq === S.loadSeq && Date.now() - S.wokeAt[c.id] < 120000) {
+      if (Date.now() - lastSend > 20000) { lastSend = Date.now(); api.wol(c.mac, c.host).catch(() => {}); }
+      await sleep(4000);
+      if (seq !== S.loadSeq) return true;
+      try {
+        await api.list(S.cur.c, path);
+        S.waking = null;
+        openPath(path, keepSel, selName);
+        return true;
+      } catch (e) { /* still asleep */ }
+    }
+  } finally {
+    if (seq === S.loadSeq) S.waking = null;
+  }
+  return seq !== S.loadSeq;
 }
 
 function enterDir(path) {
@@ -811,6 +890,10 @@ function emptyState() {
     content.innerHTML = '<div class="center">' + (sr.running ? '<div class="spinner"></div>' : icon('search', 'hero')) + '<div class="big">' + esc(msg) + '</div></div>';
     return true;
   }
+  if (S.waking && S.loading) {
+    content.innerHTML = '<div class="center"><div class="spinner"></div><div class="big">' + esc(t('waking', { name: S.waking })) + '</div></div>';
+    return true;
+  }
   if (S.loading && !S.items.length) {
     content.innerHTML = '<div class="center"><div class="spinner"></div><div>' + esc(t('loading')) + '</div></div>';
     return true;
@@ -834,6 +917,15 @@ function checkBox(it) {
   if (!S.selectMode || it.up) return '';
   const on = S.checked.has(itemPath(it));
   return '<div class="chk' + (on ? ' on' : '') + '">' + (on ? icon('check') : '') + '</div>';
+}
+
+// ✓ for watched videos, a progress bar for started ones.
+function watchMark(it, kind) {
+  if (kind !== 'video' || it.isDirectory) return '';
+  const p = itemPath(it);
+  if (isWatched(S.cur.c, p)) return '<div class="wmark" title="' + esc(t('watched')) + '">' + icon('check') + '</div>';
+  const f = progress(S.cur.c, p);
+  return f > 0 ? '<div class="wprog"><i style="width:' + Math.max(4, Math.round(f * 100)) + '%"></i></div>' : '';
 }
 
 function scrollbar(total, shown, first, px) {
@@ -860,7 +952,7 @@ function renderListView() {
     const where = S.search && it.dir !== undefined ? '<small class="where">' + esc(it.dir || '/') + '</small>' : '';
     html += '<div class="row' + (i === S.sel ? ' sel' : '') + (isCut(it) ? ' dimmed' : '') + '" data-i="' + i + '" style="top:' + y + 'px">' +
       checkBox(it) + icon(kind === 'share' ? 'share' : kind, 'ic ic-' + kind) +
-      '<div class="name"><span>' + esc(it.name) + '</span>' + where + '</div>' +
+      '<div class="name"><span>' + esc(it.name) + '</span>' + where + '</div>' + watchMark(it, kind) +
       '<div class="meta">' + (it.isDirectory ? (it.comment ? esc(it.comment) : '') : esc(fmtSize(it.size))) + '</div>' +
       '<div class="date">' + esc(fmtDate(it.mtime)) + '</div></div>';
   }
@@ -895,7 +987,7 @@ function renderGridView() {
       thumb += '<img class="ti" loading="lazy" src="' + esc(fileUrl(S.cur.c, itemPath(it))) + '" onerror="this.remove()">';
     }
     html += '<div class="tile' + (i === S.sel ? ' sel' : '') + (isCut(it) ? ' dimmed' : '') + '" data-i="' + i + '" style="' + pos + '">' + checkBox(it) +
-      '<div class="thumb">' + thumb + '</div><div class="tn">' + esc(it.name) + '</div><div class="td">' +
+      '<div class="thumb">' + thumb + watchMark(it, kind) + '</div><div class="tn">' + esc(it.name) + '</div><div class="td">' +
       esc(S.search && it.dir !== undefined ? it.dir || '/' : it.isDirectory ? fmtDate(it.mtime).split('  ')[0] : fmtSize(it.size)) + '</div></div>';
   }
   html += '</div>' + scrollbar(totalRows, rows, topRow, rows * (TILE_H + GAP));
@@ -1078,11 +1170,18 @@ async function itemMenu() {
       { id: 'move', label: t('move'), icon: 'move' },
       { id: 'delete', label: t('del'), icon: 'trash' },
     ];
+    if (selectedPaths().some((p) => kindOf({ name: p }) === 'video')) {
+      items.push({ id: 'watchedOn', label: t('markWatched'), icon: 'check' }, { id: 'watchedOff', label: t('markUnwatched'), icon: 'refresh' });
+    }
   } else {
     if (!it || it.up) return;
     const kind = kindOf(it);
     items = [{ id: 'open', label: kind === 'video' || kind === 'audio' ? t('play') : t('open'), icon: kind === 'video' || kind === 'audio' ? 'play' : 'folder' }];
-    if (kind === 'video') items.push({ id: 'start', label: t('playFromStart'), icon: 'play' });
+    if (kind === 'video') {
+      items.push({ id: 'start', label: t('playFromStart'), icon: 'play' });
+      const w = isWatched(S.cur.c, itemPath(it));
+      items.push({ id: w ? 'watchedOff' : 'watchedOn', label: w ? t('markUnwatched') : t('markWatched'), icon: w ? 'refresh' : 'check' });
+    }
     if (S.search && it.dir !== undefined) items.push({ id: 'reveal', label: t('showInFolder'), icon: 'goto' });
     if (!atRoot && !it.isShare) {
       items.push(
@@ -1100,6 +1199,12 @@ async function itemMenu() {
   if (r === 'open') return activateItem(false);
   if (r === 'start') return openFile(it, true);
   if (r === 'info') return showInfo(it);
+  if (r === 'watchedOn' || r === 'watchedOff') {
+    setWatched(S.cur.c, (multi ? paths : [itemPath(it)]).filter((p) => kindOf({ name: p }) === 'video'), r === 'watchedOn');
+    S.selectMode = false;
+    S.checked.clear();
+    return render();
+  }
   if (r === 'reveal') {
     const dir = it.dir || '/';
     closeSearch(true);

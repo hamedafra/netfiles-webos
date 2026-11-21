@@ -6,6 +6,8 @@
 import { api, fileUrl, subUrl, embeddedSubStream } from './api';
 import { t, fmtTime, num, getLang } from './i18n';
 import { PgsTrack } from './pgs';
+import { langBase, langName, fileLang, isForcedName, isSdhName } from './langs';
+import { setWatched } from './watched';
 import { icon, kindOf } from './icons';
 import { K, push, pop, h, esc, isBack, menu, dialog, toast } from './ui';
 import * as settings from './settings';
@@ -19,10 +21,16 @@ const SUB_SIZES = { s: 38, m: 50, l: 64, xl: 80 };
 function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* full */ } }
 function load(key, def) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : def; } catch (e) { return def; } }
 
-function savePos(key, sec, dur) {
+// Resume point; a video played to (nearly) the end counts as watched.
+function savePos(key, sec, dur, ended) {
   if (!key) return;
+  if (ended || (dur && sec >= dur * 0.94)) {
+    const bar = key.indexOf('|');
+    setWatched(key.slice(0, bar), key.slice(bar + 1), true);
+    return;
+  }
   const all = load(POS_KEY, {});
-  if (sec > 30 && dur && sec < dur * 0.94) all[key] = { s: Math.floor(sec), at: Date.now() };
+  if (sec > 30 && dur && sec < dur * 0.94) all[key] = { s: Math.floor(sec), d: Math.round(dur), at: Date.now() };
   else delete all[key];
   const keys = Object.keys(all);
   if (keys.length > 300) keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - 300).forEach((k) => delete all[k]);
@@ -32,33 +40,12 @@ function savePos(key, sec, dur) {
 function stem(name) { return name.replace(/\.[^.]+$/, '').toLowerCase(); }
 function dirOf(path) { return path.replace(/\/[^/]*$/, ''); }
 
-// ISO 639-2 codes in Matroska files -> the 2-letter codes Intl.DisplayNames knows.
-const LANG2 = {
-  eng: 'en', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', por: 'pt', rus: 'ru', jpn: 'ja', chi: 'zh', zho: 'zh',
-  kor: 'ko', ara: 'ar', per: 'fa', fas: 'fa', tur: 'tr', hin: 'hi', heb: 'he', dut: 'nl', nld: 'nl', swe: 'sv', nor: 'no', nob: 'nb',
-  dan: 'da', fin: 'fi', pol: 'pl', cze: 'cs', ces: 'cs', hun: 'hu', gre: 'el', ell: 'el', rum: 'ro', ron: 'ro', tha: 'th', vie: 'vi',
-  ind: 'id', may: 'ms', msa: 'ms', ukr: 'uk', bul: 'bg', hrv: 'hr', srp: 'sr', slv: 'sl', slo: 'sk', slk: 'sk', ice: 'is', isl: 'is',
-  cat: 'ca', baq: 'eu', eus: 'eu', glg: 'gl', bur: 'my', mya: 'my', urd: 'ur', ben: 'bn', tam: 'ta', tel: 'te', fil: 'fil', est: 'et',
-  lav: 'lv', lit: 'lt',
-};
-function langBase(code) { const c = String(code || '').toLowerCase(); return LANG2[c] || c.split('-')[0]; }
-function langName(code) {
-  if (!code || code === 'und') return '';
-  const c = LANG2[code] || code;
-  if (typeof Intl === 'undefined' || !Intl.DisplayNames) return code;
-  for (const ui of [getLang(), 'en']) {
-    try {
-      const n = new Intl.DisplayNames([ui], { type: 'language' }).of(c);
-      if (n && n !== c) return n;
-    } catch (e) { /* bad locale or code */ }
-  }
-  return code;
-}
-
 function subtitleCandidates(videoName, entries) {
   const s = stem(videoName);
   const subs = entries.filter((e) => !e.isDirectory && SUB_RE.test(e.name));
-  const score = (n) => (/(\.|_|-|\b)(fa|per|fas|farsi|persian)(\.|_|-|\b)/i.test(n) ? 0 : 1);
+  const pref = settings.get('subLang');
+  const want = pref && pref !== 'auto' && pref !== 'none' ? pref : getLang();
+  const score = (n) => (fileLang(n) === want ? 0 : 1);
   const sort = (a, b) => score(a.name) - score(b.name) || a.name.localeCompare(b.name);
   const matching = subs.filter((e) => e.name.toLowerCase().indexOf(s) === 0).sort(sort);
   const rest = subs.filter((e) => matching.indexOf(e) < 0).sort(sort);
@@ -186,7 +173,7 @@ export function openPlayer(opts) {
   }
 
   function applyCueStyle() {
-    cueStyle.textContent = 'video::cue{font-family:Vazirmatn,sans-serif;font-size:' + SUB_SIZES[subStyle.size] + 'px;line-height:1.45;color:#fff;' +
+    cueStyle.textContent = '.player video::cue{font-family:Vazirmatn,sans-serif;font-size:' + SUB_SIZES[subStyle.size] + 'px;line-height:1.45;color:#fff;' +
       (subStyle.bg ? 'background:rgba(0,0,0,.6);' : 'background:transparent;text-shadow:0 0 6px #000,0 0 3px #000,2px 2px 2px #000;') + '}';
   }
 
@@ -341,22 +328,43 @@ export function openPlayer(opts) {
   function embeddedLabel(tr, i) {
     const parts = [langName(tr.lang) || t('subtitles') + ' ' + num(i + 1)];
     if (tr.name) parts.push(tr.name);
-    if (tr.forced) parts.push(t('forcedSub'));
+    if (tr.forced && !isForcedName(tr.name)) parts.push(t('forcedSub'));
     if (tr.sub === 'pgs' && !/pgs/i.test(tr.name)) parts.push('PGS');
     return parts.join(' · ');
   }
 
-  // Forced track first, then one in the app's language (text before image),
-  // but only when the film's own audio is in another language.
-  function pickEmbedded(list, tracks) {
-    const forced = list.filter((e) => e.track.forced);
-    if (forced.length) return forced[0];
+  // The subtitle to turn on by itself:
+  //  1. the preferred language (Settings → Subtitle language; "Automatic" = the
+  //     app's language when the film's audio is in another language): a file next
+  //     to the video tagged with it, else an embedded track (text before image,
+  //     full before SDH)
+  //  2. an untagged subtitle file with the video's name (unless "None")
+  //  3. forced subtitles (Settings → Show forced subtitles), in the audio's language first
+  function autoSubtitle(c, emb, tracks) {
+    const pref = settings.get('subLang') || 'auto';
+    const files = settings.get('autoSubs') ? c.matching : [];
     const audio = tracks.filter((x) => x.type === 'audio');
     const main = audio.filter((x) => x.isDefault)[0] || audio[0];
-    if (main && langBase(main.lang) === getLang()) return null;
-    const mine = list.filter((e) => langBase(e.track.lang) === getLang());
-    mine.sort((a, b) => (a.track.sub === 'text' ? 0 : 1) - (b.track.sub === 'text' ? 0 : 1));
-    return mine[0] || null;
+    const audioLang = main ? langBase(main.lang) : '';
+    const want = pref === 'none' ? '' : pref === 'auto' ? (audioLang && audioLang === getLang() ? '' : getLang()) : pref;
+    const rank = (e) => (e.track.sub === 'pgs' ? 2 : 0) + (isSdhName(e.track.name) ? 1 : 0);
+    if (want) {
+      const file = files.filter((f) => fileLang(f.name) === want && !isForcedName(f.name))[0];
+      if (file) return file;
+      const tr = emb.filter((e) => !e.forced && langBase(e.track.lang) === want).sort((a, b) => rank(a) - rank(b))[0];
+      if (tr) return tr;
+    }
+    if (pref !== 'none') {
+      const file = files.filter((f) => !fileLang(f.name) && !isForcedName(f.name))[0];
+      if (file) return file;
+    }
+    if (settings.get('forcedSubs')) {
+      const forced = emb.filter((e) => e.forced).sort((a, b) => (langBase(a.track.lang) === audioLang ? 0 : 1) - (langBase(b.track.lang) === audioLang ? 0 : 1) || rank(a) - rank(b));
+      if (forced.length) return forced[0];
+      const file = files.filter((f) => isForcedName(f.name))[0];
+      if (file) return file;
+    }
+    return null;
   }
 
   async function subMenu() {
@@ -452,9 +460,9 @@ export function openPlayer(opts) {
           if (playlist[index] !== entry) return;
           const c = subtitleCandidates(entry.name, res[0]);
           subEntries = c.all;
-          embSubs = res[1].filter((x) => x.sub).map((x, i) => ({ track: x, name: embeddedLabel(x, i) }));
-          if (!settings.get('autoSubs') || currentSub) return;
-          const pick = c.matching.length ? c.matching[0] : pickEmbedded(embSubs, res[1]);
+          embSubs = res[1].filter((x) => x.sub).map((x, i) => ({ track: x, name: embeddedLabel(x, i), forced: !!x.forced || isForcedName(x.name) }));
+          if (currentSub) return;
+          const pick = autoSubtitle(c, embSubs, res[1]);
           if (pick) setSub(pick);
         });
       }
@@ -550,7 +558,7 @@ export function openPlayer(opts) {
   media.addEventListener('play', renderButtons);
   media.addEventListener('ratechange', renderButtons);
   media.addEventListener('ended', () => {
-    savePos(curKey, 0, 0);
+    savePos(curKey, 0, 0, kind === 'video');
     if (repeat === 'one') { media.currentTime = 0; media.play().catch(() => {}); return; }
     if (repeat === 'off' && !settings.get('autoNext')) { close(); return; }
     if (!goNext()) close();
