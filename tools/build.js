@@ -34,6 +34,17 @@ esbuild.buildSync({
   logLevel: 'warning',
 });
 for (const f of ['index.html', 'style.css', 'icon.png', 'largeIcon.png', 'appinfo.json']) cp(path.join(root, 'app', f), path.join(appOut, f));
+// The TV's home screen caches launcher icons by file path for as long as the
+// system UI runs, so each version ships its icons under a new name.
+{
+  const info = JSON.parse(fs.readFileSync(path.join(appOut, 'appinfo.json'), 'utf8'));
+  for (const k of ['icon', 'largeIcon']) {
+    const named = k + '-' + version + '.png';
+    cp(path.join(root, 'app', info[k]), path.join(appOut, named));
+    info[k] = named;
+  }
+  fs.writeFileSync(path.join(appOut, 'appinfo.json'), JSON.stringify(info, null, 2) + '\n');
+}
 cp(path.join(root, 'node_modules/vazirmatn/fonts/webfonts/Vazirmatn[wght].woff2'), path.join(appOut, 'fonts/Vazirmatn.woff2'));
 cp(path.join(root, 'node_modules/vazirmatn/OFL.txt'), path.join(appOut, 'fonts/OFL.txt'));
 
