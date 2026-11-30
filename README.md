@@ -77,6 +77,7 @@ Everything is streamed over the network; nothing is copied to the TV.
 - No account, no telemetry, no ads
 - The app talks to your servers directly; passwords and tokens stay on the TV and are stored **encrypted** (AES-256-GCM, with a key tied to that TV)
 - The local service listens on `127.0.0.1` only (a phone sign-in page is opened on the LAN only while you sign in to Google Drive or Dropbox)
+- Full [privacy policy](PRIVACY.md)
 
 ## Supported servers
 
