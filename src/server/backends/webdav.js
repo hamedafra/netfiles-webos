@@ -410,8 +410,13 @@ class WebDAVBackend {
 
   async rename(from, to) {
     if (!segsOf(from).length || !segsOf(to).length) throw err('EPERM', 'Cannot rename the root');
-    const dest = this.origin + this.href(to, false);
-    const r = await this.request('MOVE', this.href(from, false), { headers: { Destination: dest, Overwrite: 'F' } });
+    const move = (dir) => this.request('MOVE', this.href(from, dir), { headers: { Destination: this.origin + this.href(to, dir), Overwrite: 'F' } });
+    let r = await move(false);
+    // nginx's WebDAV wants folders with a trailing slash on both URLs (400 "is collection" otherwise).
+    if (r.status === 400 || r.status === 409) {
+      const r2 = await move(true);
+      if (r2.status < 300 || r2.status === 412) r = r2;
+    }
     if (r.status === 201 || r.status === 204 || r.status === 200) return;
     if (r.status === 412) throw err('EEXIST', 'Target already exists');
     if (r.status === 207) throw err('EIO', 'Move partly failed');
@@ -424,7 +429,12 @@ class WebDAVBackend {
 
   async remove(p) {
     if (!segsOf(p).length) throw err('EPERM', 'Cannot delete the root');
-    const r = await this.request('DELETE', this.href(p, false));
+    let r = await this.request('DELETE', this.href(p, false));
+    // nginx's WebDAV deletes a folder only through its URL with a trailing slash (409 otherwise).
+    if (r.status === 400 || r.status === 409) {
+      const r2 = await this.request('DELETE', this.href(p, true));
+      if (r2.status < 300) r = r2;
+    }
     if (r.status === 200 || r.status === 204 || r.status === 202) return;
     if (r.status === 207) throw err('EACCES', 'Some items could not be deleted');
     throw statusError(r.status, 'DELETE');
