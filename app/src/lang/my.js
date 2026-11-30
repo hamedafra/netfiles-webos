@@ -27,7 +27,7 @@ export default {
   skipInterval: 'ကျော်ချိန်',
   seconds: 'စက္ကန့်',
   autoSubs: 'ကိုက်ညီသော စာတန်းထိုးကို ဖွင့်ရန်',
-  dtsConvert: 'DTS အသံကို Dolby Digital အဖြစ် ဖွင့်ရန်',
+  audioConvert: 'မပံ့ပိုးသော surround အသံကို ဖွင့်နိုင်အောင် လုပ်ရန်',
   needsNewerTv: 'ပိုသစ်သော TV လိုအပ်သည်',
   vaultFailed: 'ဤ TV တွင် ဆာဗာ {n} ခု၏ သိမ်းထားသော စကားဝှက်များကို ဖတ်၍မရပါ။ ထပ်မံ ထည့်ပါ။',
   subLang: 'စာတန်းထိုး ဘာသာစကား',

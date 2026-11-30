@@ -1,21 +1,24 @@
 'use strict';
-// Live DTS -> AC-3 conversion inside an MKV byte stream. The TV's player has
-// no DTS decoder, so the service decodes each DTS frame (dca.js), encodes the
-// sound as Dolby Digital (ac3enc.js) and writes the AC-3 frames into the space
-// of the DTS blocks. Every element keeps its size and position, so the file
-// size, the Cues index and every Range request stay valid: the TV sees an MKV
-// with an AC-3 track instead of a DTS one. Video and all other tracks are
+// Live DCA -> AC-3 audio conversion inside an MKV byte stream, for TVs whose
+// player has no decoder for this surround format. The service decodes each DCA
+// frame (dca.js), encodes the sound as AC-3 (ac3enc.js) and writes the AC-3
+// frames into the space of the original blocks. Every element keeps its size
+// and position, so the file size, the Cues index and every Range request stay
+// valid: the TV sees an MKV with an AC-3 track. Video and all other tracks are
 // passed through untouched.
 const { ID, readHeader, uint, writeSize, writeVoid } = require('./ebml');
 const { DcaDecoder, SPK } = require('./dca');
 const { Ac3Encoder } = require('./ac3enc');
+
+// Matroska codec ID of DCA (Coherent Acoustics) audio tracks.
+const MKV_DCA = 'A_DTS';
 const { readCues } = require('./mkv');
 
 const NAME = { 0: 'C', 1: 'L', 2: 'R', 3: 'Ls', 4: 'Rs', 6: 'S' };
 const AC3_RATES = [640, 576, 512, 448, 384, 320, 256, 224, 192, 160, 128, 96];
 const SCAN_LIMIT = 32 * 1048576;
 
-// DTS frames inside one block payload: [{ o, size }] (core + extension substream).
+// DCA frames inside one block payload: [{ o, size }] (core + extension substream).
 function framesIn(buf, start, end) {
   const out = [];
   let o = start;
@@ -23,7 +26,7 @@ function framesIn(buf, start, end) {
     const h = DcaDecoder.parseHeader(buf, o);
     if (!h) break;
     let next = o + h.frameSize;
-    // skip the DTS-HD extension substream (and anything else) up to the next core sync
+    // skip the extension substream (and anything else) up to the next core sync
     while (next + 4 <= end && buf.readUInt32BE(next) !== 0x7ffe8001) next++;
     out.push({ o, size: Math.min(next, end) - o, header: h });
     o = next;
@@ -63,13 +66,13 @@ function blockParts(b, h) {
   return { track, trackLen: tl, rel, flags, payload: p, end: e };
 }
 
-// Per-file facts, read once: the DTS track, first DTS timestamp, bitrate choice, cluster index.
+// Per-file facts, read once: the DCA track, first DCA timestamp, bitrate choice, cluster index.
 async function prepare(reader, info) {
-  const t = info.tracks.find((x) => x.type === 'audio' && x.codec === 'A_DTS');
+  const t = info.tracks.find((x) => x.type === 'audio' && x.codec === MKV_DCA);
   if (!t || t.compression) return null;
   if (t.rate && Math.round(t.rate) !== 48000) return null;
   const k = info.timescale; // ns per timestamp unit
-  // first DTS block: scan the start of the clusters
+  // first DCA block: scan the start of the clusters
   const scanEnd = Math.min(reader.size, info.firstCluster + SCAN_LIMIT);
   let pos = info.firstCluster, clusterTs = 0, first = null;
   let buf = await reader.read(pos, Math.min(4 * 1048576, scanEnd - pos)), bufPos = pos;
@@ -101,7 +104,7 @@ async function prepare(reader, info) {
   const h = first.frames[0].header;
   if (h.sampleRate !== 48000 || h.samples !== 512) return null;
   const frameDur = (512 / 48000) * 1e9 / k; // in timestamp units
-  // bitrate: what fits in the space of the DTS frames (overflow moves to the next block)
+  // bitrate: what fits in the space of the DCA frames (overflow moves to the next block)
   const perFrame = first.frames.length === 1 ? first.payload : h.frameSize * 2;
   let bitrate = 96;
   for (const r of AC3_RATES) if (r * 4 + 16 <= perFrame) { bitrate = r; break; }
@@ -118,7 +121,7 @@ async function prepare(reader, info) {
   };
 }
 
-// Header patch: the DTS TrackEntry becomes AC-3 (same sizes).
+// Header patch: the DCA TrackEntry becomes AC-3 (same sizes).
 function patchTracks(buf, base, prep) {
   const tr = readHeader(buf, prep.tracksPos - base);
   if (!tr || tr.id !== ID.Tracks) return;
@@ -167,7 +170,7 @@ function Transformer(prep, start, emit) {
   this.order = this.enc.order.map((n) => +Object.keys(NAME).find((x) => NAME[x] === n)).concat(prep.lfe ? [SPK.LFE] : []);
   this.pcm = this.order.map(() => new Float32Array(1536));
   this.fill = 0; // samples in pcm
-  this.nextFrame = -1; // DTS frame index expected next (for gaps)
+  this.nextFrame = -1; // DCA frame index expected next (for gaps)
   this.failed = false;
 }
 
@@ -213,7 +216,7 @@ Transformer.prototype._take = function (n) {
   return b;
 };
 
-// Parses elements; passes everything through except Tracks (patched) and DTS blocks.
+// Parses elements; passes everything through except Tracks (patched) and DCA blocks.
 Transformer.prototype._run = function (final) {
     for (;;) {
       if (this.pass > 0) {
@@ -254,8 +257,8 @@ Transformer.prototype._run = function (final) {
           tp = inner && inner.id === ID.Block ? inner.data : -1;
         }
         if (tp >= 0 && tp >= this.in.length && !final) return;
-        const isDts = tp >= 0 && tp < this.in.length && (this.in[tp] & 0x80) && (this.in[tp] & 0x7f) === this.prep.track;
-        if (isDts && total < 4 * 1048576) {
+        const isDca = tp >= 0 && tp < this.in.length && (this.in[tp] & 0x80) && (this.in[tp] & 0x7f) === this.prep.track;
+        if (isDca && total < 4 * 1048576) {
           if (this.in.length < total) { if (final) throw new Error('truncated block'); return; }
           this._audioBlock(Buffer.from(this._take(total)));
           continue;
@@ -267,7 +270,7 @@ Transformer.prototype._run = function (final) {
     }
 };
 
-// A DTS block: decode its frames now, place AC-3 frames later.
+// A DCA block: decode its frames now, place AC-3 frames later.
 Transformer.prototype._audioBlock = function (b) {
   const h = readHeader(b, 0);
   const bp = blockParts(b, h);
@@ -286,7 +289,7 @@ Transformer.prototype._frame = function (b, f, n) {
   let r;
   try { r = this.dec.decode(b, f.o); } catch (e) { r = null; }
   if (this.nextFrame < 0) {
-    // start at an AC-3 frame boundary (every 3 DTS frames)
+    // start at an AC-3 frame boundary (every 3 DCA frames)
     if (n % 3 !== 0) return;
     this.nextFrame = n;
     this.fill = 0;
@@ -320,7 +323,7 @@ Transformer.prototype._append = function (r) {
   }
 };
 
-// Puts an AC-3 frame into its home block (the one holding DTS frame n), or a later one with room.
+// Puts an AC-3 frame into its home block (the one holding DCA frame n), or a later one with room.
 Transformer.prototype._place = function (f) {
   let i = this.slots.findIndex((s) => !s.done && f.n >= s.n0 && f.n < s.n0 + Math.max(1, s.k));
   if (i < 0) i = this.slots.findIndex((s) => !s.done && s.n0 > f.n);
@@ -336,7 +339,7 @@ Transformer.prototype._place = function (f) {
   this.pending.push(f); // no room yet: next blocks
 };
 
-// A block is finished once the AC-3 frame covering its last DTS frame exists
+// A block is finished once the AC-3 frame covering its last DCA frame exists
 // (then every frame that belongs in it, or overflows into it, has been placed).
 Transformer.prototype._flushSlots = function (final) {
   for (const s of this.slots) {
@@ -408,4 +411,4 @@ function startFor(prep, a, firstCluster) {
   return cl[Math.max(0, r - 1)];
 }
 
-module.exports = { prepare, Transformer, startFor, framesIn };
+module.exports = { prepare, Transformer, startFor, framesIn, MKV_DCA };

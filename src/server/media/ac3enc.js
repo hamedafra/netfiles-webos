@@ -1,5 +1,5 @@
 'use strict';
-// AC-3 (Dolby Digital) encoder in plain JavaScript. A port of the parts of
+// AC-3 encoder in plain JavaScript. A port of the parts of
 // FFmpeg's libavcodec/ac3enc*.c, ac3.c, ac3tab.c and kbdwin.c that a plain
 // CBR encoder needs (LGPL-2.1-or-later, see LICENSE.LGPL): long blocks only,
 // no coupling, no rematrixing, constant bit allocation parameters.
@@ -36,7 +36,7 @@ REUSE_TAB.splice(0, 6, EXP_D45, EXP_D25, EXP_D25, EXP_D15, EXP_D15, EXP_D15);
 // bit allocation parameters (ffmpeg defaults): sdcycod 2, fdcycod 1, sgaincod 1, dbpbcod 3, floorcod 7, fgaincod 4
 const SLOW_DECAY = 0x13, FAST_DECAY = 0x53, SLOW_GAIN = 0x4d8, DB_PER_BIT = 0xb00, FLOOR = -2048, FAST_GAIN = 0x280;
 const CODES = { sdcy: 2, fdcy: 1, sgain: 1, dbpb: 3, floor: 7, fgain: 4 };
-// acmod by DTS-style speaker set; order inside the AC-3 frame
+// acmod by speaker set; order inside the AC-3 frame
 const LAYOUTS = {
   1: { acmod: 1, order: ['C'] },
   2: { acmod: 2, order: ['L', 'R'] },
@@ -451,7 +451,7 @@ Ac3Encoder.prototype._output = function (strat, ref) {
   w.put(5, 8); w.put(3, 0); w.put(3, this.acmod);
   if ((this.acmod & 1) && this.acmod !== 1) w.put(2, 0); // center mix -3 dB
   if (this.acmod & 4) w.put(2, 0); // surround mix -3 dB
-  if (this.acmod === 2) w.put(2, 0); // dolby surround mode
+  if (this.acmod === 2) w.put(2, 0); // surround mode flag (dsurmod)
   w.put(1, this.lfe ? 1 : 0);
   w.put(5, 31); // dialnorm -31 dB (no attenuation)
   w.put(1, 0); w.put(1, 0); w.put(1, 0); // compre, langcode, audprodie

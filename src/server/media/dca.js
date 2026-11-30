@@ -1,9 +1,9 @@
 'use strict';
-// DTS Coherent Acoustics core decoder in plain JavaScript (fixed-point path).
+// DCA (Coherent Acoustics) core decoder in plain JavaScript (fixed-point path).
 // A port of FFmpeg's libavcodec/dca_core.c, dcadsp.c, dcadct.c and
 // synth_filter.c (LGPL-2.1-or-later, see LICENSE.LGPL). Decodes the core of
-// DTS, DTS-ES, DTS-HD MA/HRA and DTS:X streams (extensions are skipped) into
-// up to 5.1 channels of 24-bit-range integer PCM.
+// DCA streams, including those with ES/HD extensions (the extensions are
+// skipped), into up to 5.1 channels of 24-bit-range integer PCM.
 const T = require('./dca-tables');
 
 const SUBBANDS = 32, ADPCM = 4, LFE_HISTORY = 8, CODE_BOOKS = 10, ABITS_MAX = 26;
@@ -248,7 +248,7 @@ DcaDecoder.prototype.reset = function () {
 DcaDecoder.prototype.decode = function (buf, o) {
   o = o || 0;
   const V = vlcs();
-  if (buf.readUInt32BE(o) !== SYNC_CORE) throw new Error('no DTS core sync');
+  if (buf.readUInt32BE(o) !== SYNC_CORE) throw new Error('no DCA core sync');
   const g = new Bits(buf, o + 4, buf.length);
   // 5.3.1 frame header
   g.get1();
@@ -261,7 +261,7 @@ DcaDecoder.prototype.decode = function (buf, o) {
   const amode = g.get(6);
   const rate = SAMPLE_RATES[g.get(4)];
   const bitRate = T.bitRates[g.get(5)];
-  if (amode > 9 || !rate) throw new Error('unsupported DTS channel mode ' + amode);
+  if (amode > 9 || !rate) throw new Error('unsupported DCA channel mode ' + amode);
   g.skip(1); // reserved
   const drc = g.get1();
   g.get1(); // timestamp

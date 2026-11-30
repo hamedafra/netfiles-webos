@@ -27,7 +27,7 @@ export default {
   skipInterval: 'Durée du saut',
   seconds: 's',
   autoSubs: 'Charger les sous-titres correspondants',
-  dtsConvert: 'Lire le son DTS en Dolby Digital',
+  audioConvert: 'Rendre lisible le son surround non pris en charge',
   needsNewerTv: 'Nécessite un téléviseur plus récent',
   vaultFailed: 'Les mots de passe enregistrés de {n} serveur(s) n’ont pas pu être lus sur ce téléviseur. Veuillez les saisir à nouveau.',
   subLang: 'Langue des sous-titres',

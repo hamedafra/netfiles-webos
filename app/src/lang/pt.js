@@ -27,7 +27,7 @@ export default {
   skipInterval: 'Intervalo de salto',
   seconds: 's',
   autoSubs: 'Carregar legendas correspondentes',
-  dtsConvert: 'Reproduzir o som DTS como Dolby Digital',
+  audioConvert: 'Tornar reproduzível o som surround não suportado',
   needsNewerTv: 'Requer uma TV mais recente',
   vaultFailed: 'Não foi possível ler nesta TV as senhas salvas de {n} servidor(es). Digite-as novamente.',
   subLang: 'Idioma das legendas',

@@ -27,7 +27,7 @@ export default {
   skipInterval: '건너뛰기 간격',
   seconds: '초',
   autoSubs: '일치하는 자막 불러오기',
-  dtsConvert: 'DTS 음성을 돌비 디지털로 재생',
+  audioConvert: '지원되지 않는 서라운드 음성을 재생 가능하게',
   needsNewerTv: '더 최신 TV가 필요합니다',
   vaultFailed: '이 TV에서 서버 {n}개의 저장된 비밀번호를 읽을 수 없습니다. 다시 입력해 주세요.',
   subLang: '자막 언어',

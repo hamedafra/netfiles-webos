@@ -499,7 +499,7 @@ async function settings(startId) {
     { id: 'autoSubs', label: t('autoSubs'), sub: onOff(g('autoSubs')), icon: 'sub' },
     { id: 'subLang', label: t('subLang'), sub: subLangLabel(g('subLang')), icon: 'lang' },
     { id: 'forcedSubs', label: t('forcedSubs'), sub: onOff(g('forcedSubs')), icon: 'sub' },
-    { id: 'dtsConvert', label: t('dtsConvert'), sub: onOff(g('dtsConvert')), icon: 'audio' },
+    { id: 'audioConvert', label: t('audioConvert'), sub: onOff(g('audioConvert')), icon: 'audio' },
     { id: 'subSize', label: t('subSize'), sub: t('size_' + subStyle.size), icon: 'text' },
     { id: 'subBg', label: t('subBg'), sub: onOff(subStyle.bg), icon: 'sub' },
     { id: 'chZoom', label: t('chZoom'), sub: onOff(g('chZoom')), icon: 'search', sep: true },
@@ -523,7 +523,7 @@ async function settings(startId) {
       break;
     }
     case 'hidden': toggle('hidden'); S.showHidden = g('hidden'); applyEntries(); render(); break;
-    case 'confirmDelete': case 'rememberLast': case 'scanOnStart': case 'autoNext': case 'autoSubs': case 'forcedSubs': case 'dtsConvert': case 'chZoom': toggle(r); break;
+    case 'confirmDelete': case 'rememberLast': case 'scanOnStart': case 'autoNext': case 'autoSubs': case 'forcedSubs': case 'audioConvert': case 'chZoom': toggle(r); break;
     case 'subLang': {
       const v = await pick(t('subLang'), ['auto', 'none'].concat(SUB_LANGS), g('subLang'), subLangLabel);
       if (v) settingsStore.set('subLang', v);

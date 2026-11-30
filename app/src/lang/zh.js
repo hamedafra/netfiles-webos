@@ -27,7 +27,7 @@ export default {
   skipInterval: '跳转间隔',
   seconds: '秒',
   autoSubs: '加载匹配的字幕',
-  dtsConvert: '将 DTS 音频转为杜比数字播放',
+  audioConvert: '播放不受支持的环绕声',
   needsNewerTv: '需要更新的电视',
   vaultFailed: '无法在此电视上读取 {n} 个服务器的已保存密码。请重新输入。',
   subLang: '字幕语言',

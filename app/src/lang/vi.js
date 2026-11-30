@@ -27,7 +27,7 @@ export default {
   skipInterval: 'Bước tua',
   seconds: 'giây',
   autoSubs: 'Tải phụ đề phù hợp',
-  dtsConvert: 'Phát âm thanh DTS dưới dạng Dolby Digital',
+  audioConvert: 'Phát được âm thanh vòm không được hỗ trợ',
   needsNewerTv: 'Cần TV đời mới hơn',
   vaultFailed: 'Không thể đọc mật khẩu đã lưu của {n} máy chủ trên TV này. Vui lòng nhập lại.',
   subLang: 'Ngôn ngữ phụ đề',

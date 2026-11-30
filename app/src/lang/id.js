@@ -27,7 +27,7 @@ export default {
   skipInterval: 'Interval lompat',
   seconds: 'dtk',
   autoSubs: 'Muat subtitle yang cocok',
-  dtsConvert: 'Putar suara DTS sebagai Dolby Digital',
+  audioConvert: 'Putar suara surround yang tidak didukung',
   needsNewerTv: 'Memerlukan TV yang lebih baru',
   vaultFailed: 'Kata sandi tersimpan untuk {n} server tidak dapat dibaca di TV ini. Silakan masukkan lagi.',
   subLang: 'Bahasa subtitle',

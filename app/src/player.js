@@ -449,7 +449,7 @@ export function openPlayer(opts) {
     subEntries = [];
     setSub(null);
     resetEmbedded();
-    media.src = fileUrl(opts.c, entry.path) + (settings.get('dtsConvert') ? '' : '&dts=0');
+    media.src = fileUrl(opts.c, entry.path) + (settings.get('audioConvert') ? '' : '&convert=0');
     const resumeMode = settings.get('resume');
     const saved = resumeMode === 'never' ? null : load(POS_KEY, {})[curKey];
     const begin = () => {

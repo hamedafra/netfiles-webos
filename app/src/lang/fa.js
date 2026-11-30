@@ -27,7 +27,7 @@ export default {
   skipInterval: 'گام پرش',
   seconds: 'ثانیه',
   autoSubs: 'بارگذاری خودکار زیرنویس هم‌نام',
-  dtsConvert: 'پخش صدای DTS به‌صورت Dolby Digital',
+  audioConvert: 'پخش صدای فراگیری که تلویزیون پشتیبانی نمی‌کند',
   needsNewerTv: 'نیاز به تلویزیون جدیدتر',
   vaultFailed: 'رمزهای ذخیره‌شدهٔ {n} سرور روی این تلویزیون خوانده نشد. لطفاً دوباره واردشان کنید.',
   subLang: 'زبان زیرنویس',

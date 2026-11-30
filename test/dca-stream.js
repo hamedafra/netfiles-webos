@@ -1,13 +1,13 @@
 'use strict';
-// node test/dts-stream.js in.mkv out.mkv [startByte]
-// Runs the live DTS -> AC-3 converter over a local MKV (from 0 or from the cluster
+// node test/dca-stream.js in.mkv out.mkv [startByte]
+// Runs the live DCA -> AC-3 audio converter over a local MKV (from 0 or from the cluster
 // before startByte) and writes the result, which must have the same size.
 const fs = require('fs');
 const path = require('path');
 const Local = require('../src/server/backends/local');
 const { openReader } = require('../src/server/media/reader');
 const { readInfo } = require('../src/server/media/mkv');
-const ds = require('../src/server/media/dts-stream');
+const ds = require('../src/server/media/dca-stream');
 
 (async () => {
   const [inp, outp, startArg] = process.argv.slice(2);
@@ -15,7 +15,7 @@ const ds = require('../src/server/media/dts-stream');
   const reader = await openReader(new Local({ root: path.dirname(file) }), '/' + path.basename(file));
   const info = await readInfo(reader);
   const prep = await ds.prepare(reader, info);
-  if (!prep) { console.log('no DTS to convert'); process.exit(1); }
+  if (!prep) { console.log('nothing to convert'); process.exit(1); }
   console.log('prep', { track: prep.track, t0: prep.t0, frameDur: prep.frameDur, bitrate: prep.bitrate, speakers: prep.speakers, lfe: prep.lfe, clusters: prep.clusters.length });
   const start = startArg ? ds.startFor(prep, +startArg, info.firstCluster) : 0;
   const out = fs.openSync(outp, 'w');

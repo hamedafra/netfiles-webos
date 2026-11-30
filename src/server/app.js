@@ -12,7 +12,7 @@ const caps = require('./caps');
 const vault = require('./vault');
 const { openReader } = require('./media/reader');
 const embedded = require('./media/embedded');
-const dtsStream = require('./media/dts-stream');
+const dcaStream = require('./media/dca-stream');
 const { readInfo: readMkvInfo } = require('./media/mkv');
 
 const VERSION = require('../version');
@@ -146,7 +146,7 @@ function create(opts) {
     if (partial) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + size;
     res.writeHead(partial ? 206 : 200, headers);
     if (req.method === 'HEAD' || !size) return res.end();
-    const conv = q && q.dts !== '0' && /\.(mkv|mk3d)$/i.test(p) ? await dtsPrep(c, p, b, st) : null;
+    const conv = q && q.convert !== '0' && /\.(mkv|mk3d)$/i.test(p) ? await dcaPrep(c, p, b, st) : null;
     if (conv) return streamConverted(res, b, p, conv, start, end);
     const rs = b.createReadStream(p, { start, end, parallel: 4 });
     rs.on('error', () => res.destroy());
@@ -154,36 +154,36 @@ function create(opts) {
     rs.pipe(res);
   }
 
-  // MKV files with DTS sound: per-file facts, cached (null = nothing to convert).
-  const dtsCache = new Map();
-  function dtsPrep(c, p, b, st) {
+  // MKV files whose surround audio the TV cannot decode (DCA): per-file facts, cached (null = nothing to convert).
+  const dcaCache = new Map();
+  function dcaPrep(c, p, b, st) {
     const key = c + '|' + p + '|' + st.size + '|' + (st.mtime || 0);
-    if (!dtsCache.has(key)) {
+    if (!dcaCache.has(key)) {
       const job = (async () => {
         const { openReader } = require('./media/reader');
         const reader = await openReader(b, p);
         try {
           const info = await readMkvInfo(reader);
-          if (!info.tracks.some((t) => t.type === 'audio' && t.codec === 'A_DTS')) return null;
-          const prep = await dtsStream.prepare(reader, info);
+          if (!info.tracks.some((t) => t.type === 'audio' && t.codec === dcaStream.MKV_DCA)) return null;
+          const prep = await dcaStream.prepare(reader, info);
           return prep ? { prep, firstCluster: info.firstCluster } : null;
         } finally {
           reader.close();
         }
-      })().catch((e) => { console.error('dts prepare', p, e.message); return null; });
-      dtsCache.set(key, job);
-      if (dtsCache.size > 32) dtsCache.delete(dtsCache.keys().next().value);
+      })().catch((e) => { console.error('audio convert prepare', p, e.message); return null; });
+      dcaCache.set(key, job);
+      if (dcaCache.size > 32) dcaCache.delete(dcaCache.keys().next().value);
     }
-    return dtsCache.get(key);
+    return dcaCache.get(key);
   }
 
-  // Streams bytes start..end with the DTS track rewritten as AC-3 (same size and offsets).
+  // Streams bytes start..end with the DCA track rewritten as AC-3 (same size and offsets).
   function streamConverted(res, b, p, conv, start, end) {
-    const from = dtsStream.startFor(conv.prep, start, conv.firstCluster);
+    const from = dcaStream.startFor(conv.prep, start, conv.firstCluster);
     let pos = from, done = false;
     const rs = b.createReadStream(p, { start: from, parallel: 4 });
     const finish = () => { if (!done) { done = true; rs.destroy(); res.end(); } };
-    const tr = new dtsStream.Transformer(conv.prep, from, (buf) => {
+    const tr = new dcaStream.Transformer(conv.prep, from, (buf) => {
       if (done) return;
       const s = pos, e = pos + buf.length; // [s, e)
       pos = e;

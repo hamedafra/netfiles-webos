@@ -27,7 +27,7 @@ export default {
   skipInterval: 'スキップ間隔',
   seconds: '秒',
   autoSubs: '一致する字幕を読み込む',
-  dtsConvert: 'DTS音声をドルビーデジタルで再生',
+  audioConvert: '再生できないサラウンド音声を再生可能にする',
   needsNewerTv: 'より新しいテレビが必要です',
   vaultFailed: 'このテレビでは {n} 台のサーバーの保存済みパスワードを読み取れませんでした。もう一度入力してください。',
   subLang: '字幕の言語',

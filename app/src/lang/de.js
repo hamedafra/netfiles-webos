@@ -27,7 +27,7 @@ export default {
   skipInterval: 'Sprungweite',
   seconds: 's',
   autoSubs: 'Passende Untertitel laden',
-  dtsConvert: 'DTS-Ton als Dolby Digital abspielen',
+  audioConvert: 'Nicht unterstützten Surround-Ton abspielbar machen',
   needsNewerTv: 'Erfordert einen neueren Fernseher',
   vaultFailed: 'Gespeicherte Passwörter von {n} Server(n) konnten auf diesem Fernseher nicht gelesen werden. Bitte erneut eingeben.',
   subLang: 'Untertitelsprache',

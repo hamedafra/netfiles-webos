@@ -27,7 +27,7 @@ export default {
   skipInterval: 'Atlama aralığı',
   seconds: 'sn',
   autoSubs: 'Eşleşen altyazıları yükle',
-  dtsConvert: 'DTS sesini Dolby Digital olarak çal',
+  audioConvert: 'Desteklenmeyen surround sesi oynatılabilir yap',
   needsNewerTv: 'Daha yeni bir TV gerekir',
   vaultFailed: 'Bu TV’de {n} sunucunun kayıtlı parolaları okunamadı. Lütfen yeniden girin.',
   subLang: 'Altyazı dili',

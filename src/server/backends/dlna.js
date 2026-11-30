@@ -101,7 +101,7 @@ function cleanName(s) {
 
 const MEDIA_EXTS = new Set(Object.keys(MIME_EXT).map((k) => MIME_EXT[k]).concat([
   '.mpeg', '.m2ts', '.mts', '.vob', '.ogv', '.rmvb', '.rm', '.asf', '.f4v', '.mpg4', '.alac', '.aiff', '.ape',
-  '.mka', '.ac3', '.dts', '.jpeg', '.tif', '.tiff', '.ass', '.ssa', '.sub', '.idx', '.smi',
+  '.mka', '.ac3', '.jpeg', '.tif', '.tiff', '.ass', '.ssa', '.sub', '.idx', '.smi',
 ]));
 
 // True when the title already ends in a recognised media extension.

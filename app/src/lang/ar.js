@@ -27,7 +27,7 @@ export default {
   skipInterval: 'مدة التخطي',
   seconds: 'ث',
   autoSubs: 'تحميل الترجمة المطابقة',
-  dtsConvert: 'تشغيل صوت DTS بصيغة Dolby Digital',
+  audioConvert: 'تشغيل الصوت المحيطي غير المدعوم',
   needsNewerTv: 'يتطلب تلفازًا أحدث',
   vaultFailed: 'تعذّرت قراءة كلمات المرور المحفوظة لـ {n} خادم على هذا التلفاز. يُرجى إدخالها مرة أخرى.',
   subLang: 'لغة الترجمة',

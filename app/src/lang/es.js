@@ -27,7 +27,7 @@ export default {
   skipInterval: 'Intervalo de salto',
   seconds: 's',
   autoSubs: 'Cargar subtítulos coincidentes',
-  dtsConvert: 'Reproducir el sonido DTS como Dolby Digital',
+  audioConvert: 'Hacer reproducible el sonido envolvente no compatible',
   needsNewerTv: 'Requiere un televisor más nuevo',
   vaultFailed: 'No se pudieron leer las contraseñas guardadas de {n} servidor(es) en este televisor. Vuelve a introducirlas.',
   subLang: 'Idioma de los subtítulos',
