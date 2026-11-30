@@ -28,6 +28,7 @@ export default {
   seconds: '秒',
   autoSubs: '加载匹配的字幕',
   dtsConvert: '将 DTS 音频转为杜比数字播放',
+  needsNewerTv: '需要更新的电视',
   subLang: '字幕语言',
   subLangAuto: '自动',
   subLangNone: '无',
@@ -237,6 +238,7 @@ export default {
   exitApp: '要退出应用吗？',
   serviceError: '应用服务未能启动：{e}',
   errors: {
+    ENOTSUP: '此电视的 webOS 版本不支持',
     EAUTH: '用户名或密码错误',
     EACCES: '访问被拒绝',
     ENOENT: '未找到',

@@ -287,6 +287,7 @@ html[dir='ltr'] .row .name { text-align: left; }
 .field-row { display: flex; gap: 22px; }
 .field-row .field { flex: 1; min-width: 0; }
 .field input::placeholder { color: #5b6673; }
+.field input::-webkit-input-placeholder { color: #5b6673; } /* Chromium < 57 (webOS 4) */
 .dialog .field input.f.sel { border-color: var(--focus); }
 .dialog .field input:focus { border-color: #fff !important; background: #0b0d11; }
 .dialog p.hint { font-size: 24px; margin: -8px 0 18px; }

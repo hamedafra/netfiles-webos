@@ -5,7 +5,7 @@ Every protocol lives in `src/server/backends/<type>.js` and exports one class:
 one instance per saved connection and calls the methods below from many HTTP
 requests at once (the TV video player opens several overlapping Range streams).
 
-Runtime: Node.js on the TV (webOS 6+ ships Node 12; webOS 25 ships Node 20).
+Runtime: Node.js on the TV: webOS 4.x Node 0.12 (ES5 build, tools/build-legacy.js), webOS 5/6 Node 8.12, webOS 22/23 Node 12, webOS 24/25 Node 16, webOS 26 Node 20. Code is written for Node 8+ and also compiled to ES5 for Node 0.12; src/server/caps.js lists protocols an old Node cannot run.
 The code is bundled with esbuild (target node8 syntax lowering), so use
 CommonJS `require`, Node built-ins only (`net`, `tls`, `http`, `https`,
 `crypto`, `dgram`, `stream`, `events`, `url`), plus `ssh2` for SFTP. No native

@@ -70,7 +70,7 @@ function restartService() {
   if (!restarting) {
     restarting = start()
       .then(() => rawCall('POST', '/api/connections', { connections: lastConnections }))
-      .finally(() => { restarting = null; });
+      .then((v) => { restarting = null; return v; }, (e) => { restarting = null; throw e; });
   }
   return restarting;
 }
@@ -165,6 +165,7 @@ export const api = {
   stat: (c, p) => call('GET', '/api/stat', null, { c, p }),
   mediaTracks: (c, p) => call('GET', '/api/media/tracks', null, { c, p }),
   wol: (mac, host) => call('POST', '/api/wol', { mac, host }),
+  caps: () => call('GET', '/api/caps'),
   arp: (host) => call('GET', '/api/arp', null, { host }),
   space: (c, p) => call('GET', '/api/space', null, { c, p }),
   text: (c, p) => call('GET', '/api/text', null, { c, p }),

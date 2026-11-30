@@ -3,6 +3,7 @@
 // setup, credits, signing (HMAC-SHA256 / AES-CMAC) and encryption (AES-CCM/GCM).
 const net = require('net');
 const crypto = require('crypto');
+const aead = require('./aead');
 const EventEmitter = require('events');
 const { hmac, aesCmac, kdf } = require('./crypto');
 const ntlm = require('./ntlm');
@@ -221,12 +222,9 @@ class Connection extends EventEmitter {
     th.writeUInt16LE(1, 42);
     this.sessionIdBuf.copy(th, 44);
     const aad = th.slice(20, 52);
-    const alg = this.cipher === CIPHER_GCM ? 'aes-128-gcm' : 'aes-128-ccm';
-    const c = crypto.createCipheriv(alg, this.encKey, nonce, { authTagLength: 16 });
-    if (this.cipher === CIPHER_GCM) c.setAAD(aad); else c.setAAD(aad, { plaintextLength: msg.length });
-    const enc = Buffer.concat([c.update(msg), c.final()]);
-    c.getAuthTag().copy(th, 4);
-    return Buffer.concat([th, enc]);
+    const r = aead.seal(this.cipher === CIPHER_GCM, this.encKey, nonce, aad, msg);
+    r.tag.copy(th, 4);
+    return Buffer.concat([th, r.data]);
   }
 
   _decrypt(frame) {
@@ -235,12 +233,8 @@ class Connection extends EventEmitter {
     const size = th.readUInt32LE(36);
     const nonceLen = this.cipher === CIPHER_GCM ? 12 : 11;
     const nonce = th.slice(20, 20 + nonceLen);
-    const alg = this.cipher === CIPHER_GCM ? 'aes-128-gcm' : 'aes-128-ccm';
-    const d = crypto.createDecipheriv(alg, this.decKey, nonce, { authTagLength: 16 });
-    d.setAuthTag(th.slice(4, 20));
     const data = frame.slice(52, 52 + size);
-    if (this.cipher === CIPHER_GCM) d.setAAD(th.slice(20, 52)); else d.setAAD(th.slice(20, 52), { plaintextLength: data.length });
-    return Buffer.concat([d.update(data), d.final()]);
+    return aead.open(this.cipher === CIPHER_GCM, this.decKey, nonce, th.slice(20, 52), data, th.slice(4, 20));
   }
 
   // ---------------- negotiate ----------------

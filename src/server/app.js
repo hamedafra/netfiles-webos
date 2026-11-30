@@ -8,6 +8,7 @@ const { mimeOf } = require('./mime');
 const { toVtt, decode } = require('./subtitles');
 const { discover } = require('./discover');
 const wol = require('./wol');
+const caps = require('./caps');
 const { openReader } = require('./media/reader');
 const embedded = require('./media/embedded');
 const dtsStream = require('./media/dts-stream');
@@ -39,6 +40,8 @@ function create(opts) {
   function makeBackend(cfg) {
     // Desktop demo mode can map a connection onto a local folder.
     if (opts.backendFor) { const b = opts.backendFor(cfg); if (b) return b; }
+    const need = caps.needs[cfg.type || 'smb'];
+    if (need) throw Object.assign(new Error('Needs ' + need + ' or newer'), { code: 'ENOTSUP', needs: need });
     const load = BACKENDS[cfg.type || 'smb'];
     if (!load) throw Object.assign(new Error('Unsupported type ' + cfg.type), { code: 'EBADREQ' });
     const B = load();
@@ -337,6 +340,8 @@ function create(opts) {
         const b = await body(req);
         return send(res, 200, Object.assign({ ok: true }, await wol.wake(b.mac, b.host)));
       }
+      case 'GET /api/caps':
+        return send(res, 200, { node: caps.node, needs: caps.needs });
       case 'GET /api/arp':
         return send(res, 200, { mac: await wol.arp(q.host) });
       case 'GET /api/media/tracks':

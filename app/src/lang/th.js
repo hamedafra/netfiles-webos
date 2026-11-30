@@ -28,6 +28,7 @@ export default {
   seconds: 'วิ',
   autoSubs: 'โหลดคำบรรยายที่ตรงกัน',
   dtsConvert: 'เล่นเสียง DTS เป็น Dolby Digital',
+  needsNewerTv: 'ต้องใช้ทีวีรุ่นใหม่กว่า',
   subLang: 'ภาษาคำบรรยาย',
   subLangAuto: 'อัตโนมัติ',
   subLangNone: 'ไม่มี',
@@ -237,6 +238,7 @@ export default {
   exitApp: 'ออกจากแอปหรือไม่?',
   serviceError: 'บริการของแอปเริ่มทำงานไม่ได้: {e}',
   errors: {
+    ENOTSUP: 'ไม่พร้อมใช้งานใน webOS เวอร์ชันของทีวีเครื่องนี้',
     EAUTH: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง',
     EACCES: 'ถูกปฏิเสธการเข้าถึง',
     ENOENT: 'ไม่พบ',

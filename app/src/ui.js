@@ -9,6 +9,16 @@ export const K = {
   CH_UP: 33, CH_DOWN: 34, INFO: 457,
 };
 
+// Scrolls an element into view only as far as needed. Chromium < 61 (webOS 4)
+// treats the options object as "align to top", so use the old WebKit call there.
+const SCROLL_OPTIONS = typeof document !== 'undefined' && 'scrollBehavior' in document.documentElement.style;
+export function scrollNearest(el) {
+  if (!el) return;
+  if (SCROLL_OPTIONS && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+  else if (el.scrollIntoViewIfNeeded) el.scrollIntoViewIfNeeded(false);
+  else if (el.scrollIntoView) el.scrollIntoView(false);
+}
+
 export function isBack(e) {
   return e.keyCode === K.BACK || e.keyCode === K.ESC || (e.keyCode === K.BACKSPACE && !isTyping());
 }
@@ -115,7 +125,7 @@ function setSel(root, el) {
   if (document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement !== el) {
     document.activeElement.blur();
   }
-  if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+  scrollNearest(el);
 }
 
 function moveSel(root, keyCode) {
@@ -276,7 +286,7 @@ export function menu(title, items, startId) {
     if (items[sel] && items[sel].disabled) sel = items.findIndex((it) => !it.disabled);
     const render = () => {
       rows.forEach((r, i) => r.classList.toggle('sel', i === sel));
-      if (rows[sel] && rows[sel].scrollIntoView) rows[sel].scrollIntoView({ block: 'nearest' });
+      scrollNearest(rows[sel]);
     };
     const step = (d) => {
       let i = sel;

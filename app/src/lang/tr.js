@@ -28,6 +28,7 @@ export default {
   seconds: 'sn',
   autoSubs: 'Eşleşen altyazıları yükle',
   dtsConvert: 'DTS sesini Dolby Digital olarak çal',
+  needsNewerTv: 'Daha yeni bir TV gerekir',
   subLang: 'Altyazı dili',
   subLangAuto: 'Otomatik',
   subLangNone: 'Yok',
@@ -237,6 +238,7 @@ export default {
   exitApp: 'Uygulamadan çıkılsın mı?',
   serviceError: 'Uygulama hizmeti başlatılamadı: {e}',
   errors: {
+    ENOTSUP: 'Bu TV’nin webOS sürümünde kullanılamaz',
     EAUTH: 'Kullanıcı adı veya parola yanlış',
     EACCES: 'Erişim reddedildi',
     ENOENT: 'Bulunamadı',

@@ -28,6 +28,7 @@ export default {
   seconds: 'से.',
   autoSubs: 'मेल खाते सबटाइटल लोड करें',
   dtsConvert: 'DTS ध्वनि को Dolby Digital के रूप में चलाएँ',
+  needsNewerTv: 'नए टीवी की आवश्यकता है',
   subLang: 'उपशीर्षक की भाषा',
   subLangAuto: 'स्वचालित',
   subLangNone: 'कोई नहीं',
@@ -237,6 +238,7 @@ export default {
   exitApp: 'ऐप से बाहर निकलें?',
   serviceError: 'ऐप सेवा शुरू नहीं हुई: {e}',
   errors: {
+    ENOTSUP: 'इस टीवी के webOS संस्करण पर उपलब्ध नहीं',
     EAUTH: 'यूज़र नाम या पासवर्ड गलत है',
     EACCES: 'पहुँच अस्वीकृत',
     ENOENT: 'नहीं मिला',

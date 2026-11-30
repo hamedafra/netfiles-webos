@@ -149,7 +149,14 @@ On a TV rooted with [Homebrew Channel](https://github.com/webosbrew/webos-homebr
 
 ### Requirements
 
-- LG TV with webOS. Developed and tested on webOS 25 (2025 OLED); webOS 6 (2021) and newer are expected to work. Older versions are untested.
+- LG TV with **webOS 4 (2018) or newer**. Developed and tested on webOS 26; the older versions below are supported but have not been tested on real TVs yet — reports are welcome.
+
+  | webOS | Years | What works |
+  |---|---|---|
+  | 22 – 26 | 2022 – 2026 | Everything |
+  | 5, 6 | 2020 – 2021 | Everything except **SFTP** (needs a newer Node.js on the TV) |
+  | 4.x | 2018 – 2019 | SMB (incl. signing and encryption), FTP/FTPS, WebDAV/Nextcloud, S3, DLNA, embedded subtitles, DTS conversion. Not SFTP, MEGA, Google Drive, OneDrive or Dropbox |
+  | 1 – 3 | 2014 – 2017 | Not supported (the TV's browser engine and Node.js are too old) |
 - Which video and audio formats play depends on the TV's own player (MP4, MKV, TS, H.264, HEVC, AAC, AC-3… on most recent models).
 
 ## Using the remote

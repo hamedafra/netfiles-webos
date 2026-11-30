@@ -34,6 +34,8 @@ esbuild.buildSync({
   logLevel: 'warning',
 });
 for (const f of ['index.html', 'style.css', 'icon.png', 'largeIcon.png', 'appinfo.json']) cp(path.join(root, 'app', f), path.join(appOut, f));
+// Fallback CSS for older TV browsers (webOS 4-6), applied only where needed.
+fs.appendFileSync(path.join(appOut, 'style.css'), require('./legacy-css').generate(fs.readFileSync(path.join(root, 'app/style.css'), 'utf8')));
 // The TV's home screen caches launcher icons by file path for as long as the
 // system UI runs, so each version ships its icons under a new name.
 {
@@ -55,9 +57,20 @@ esbuild.buildSync({
   platform: 'node',
   target: ['node8'],
   external: ['webos-service', 'cpu-features', '*.node'],
-  outfile: path.join(svcOut, 'index.js'),
+  outfile: path.join(svcOut, 'modern.js'),
   logLevel: 'warning',
 });
+// webOS 4.x runs Node 0.12: a separate ES5 build (tools/build-legacy.js), and a
+// tiny ES5 loader that picks the build for the TV's Node version.
+require('./build-legacy').buildLegacy(path.join(root, 'src/service.js'), path.join(svcOut, 'legacy.js'), ['webos-service']);
+fs.writeFileSync(path.join(svcOut, 'index.js'), [
+  "'use strict';",
+  '// Netfiles service loader: Node >= 8 (webOS 5 and newer) gets modern.js,',
+  '// Node 0.12 (webOS 4.x) gets the ES5 build legacy.js.',
+  "var major = parseInt(String(process.versions.node).split('.')[0], 10);",
+  "module.exports = require(major >= 8 ? './modern.js' : './legacy.js');",
+  '',
+].join('\n'));
 fs.writeFileSync(path.join(svcOut, 'package.json'), JSON.stringify({ name: SERVICE_ID, version, main: 'index.js', private: true, license: 'MIT' }, null, 2));
 fs.writeFileSync(path.join(svcOut, 'services.json'), JSON.stringify({
   id: SERVICE_ID,

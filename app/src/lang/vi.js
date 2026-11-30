@@ -28,6 +28,7 @@ export default {
   seconds: 'giây',
   autoSubs: 'Tải phụ đề phù hợp',
   dtsConvert: 'Phát âm thanh DTS dưới dạng Dolby Digital',
+  needsNewerTv: 'Cần TV đời mới hơn',
   subLang: 'Ngôn ngữ phụ đề',
   subLangAuto: 'Tự động',
   subLangNone: 'Không',
@@ -237,6 +238,7 @@ export default {
   exitApp: 'Thoát ứng dụng?',
   serviceError: 'Dịch vụ của ứng dụng không khởi động được: {e}',
   errors: {
+    ENOTSUP: 'Không khả dụng trên phiên bản webOS của TV này',
     EAUTH: 'Sai tên người dùng hoặc mật khẩu',
     EACCES: 'Truy cập bị từ chối',
     ENOENT: 'Không tìm thấy',

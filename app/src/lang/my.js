@@ -28,6 +28,7 @@ export default {
   seconds: 'စက္ကန့်',
   autoSubs: 'ကိုက်ညီသော စာတန်းထိုးကို ဖွင့်ရန်',
   dtsConvert: 'DTS အသံကို Dolby Digital အဖြစ် ဖွင့်ရန်',
+  needsNewerTv: 'ပိုသစ်သော TV လိုအပ်သည်',
   subLang: 'စာတန်းထိုး ဘာသာစကား',
   subLangAuto: 'အလိုအလျောက်',
   subLangNone: 'မရှိ',
@@ -237,6 +238,7 @@ export default {
   exitApp: 'အက်ပ်မှ ထွက်မလား။',
   serviceError: 'အက်ပ်ဝန်ဆောင်မှု မစတင်နိုင်ပါ- {e}',
   errors: {
+    ENOTSUP: 'ဤ TV ၏ webOS ဗားရှင်းတွင် မရနိုင်ပါ',
     EAUTH: 'အသုံးပြုသူအမည် သို့မဟုတ် စကားဝှက် မှားနေသည်',
     EACCES: 'ဝင်ရောက်ခွင့် ပိတ်ပင်ထားသည်',
     ENOENT: 'မတွေ့ပါ',

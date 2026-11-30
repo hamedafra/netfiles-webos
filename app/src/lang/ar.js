@@ -28,6 +28,7 @@ export default {
   seconds: 'ث',
   autoSubs: 'تحميل الترجمة المطابقة',
   dtsConvert: 'تشغيل صوت DTS بصيغة Dolby Digital',
+  needsNewerTv: 'يتطلب تلفازًا أحدث',
   subLang: 'لغة الترجمة',
   subLangAuto: 'تلقائي',
   subLangNone: 'بدون',
@@ -237,6 +238,7 @@ export default {
   exitApp: 'الخروج من التطبيق؟',
   serviceError: 'لم تبدأ خدمة التطبيق: {e}',
   errors: {
+    ENOTSUP: 'غير متاح في إصدار webOS لهذا التلفاز',
     EAUTH: 'اسم المستخدم أو كلمة المرور غير صحيحة',
     EACCES: 'تم رفض الوصول',
     ENOENT: 'غير موجود',

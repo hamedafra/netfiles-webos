@@ -28,6 +28,7 @@ export default {
   seconds: 's',
   autoSubs: 'Load matching subtitles',
   dtsConvert: 'Play DTS sound as Dolby Digital',
+  needsNewerTv: 'Needs a newer TV',
   subLang: 'Subtitle language',
   subLangAuto: 'Automatic',
   subLangNone: 'None',
@@ -237,6 +238,7 @@ export default {
   exitApp: 'Exit the app?',
   serviceError: 'The app service did not start: {e}',
   errors: {
+    ENOTSUP: 'Not available on this TV’s webOS version',
     EAUTH: 'Wrong user name or password',
     EACCES: 'Access denied',
     ENOENT: 'Not found',

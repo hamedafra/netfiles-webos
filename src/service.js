@@ -1,6 +1,7 @@
 'use strict';
 // webOS JS service entry: starts the local HTTP server and stays alive while
 // the app holds a keepAlive subscription.
+require('./compat');
 const Service = require('webos-service');
 const app = require('./server/app');
 

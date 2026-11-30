@@ -72,7 +72,7 @@ function hmac(alg, key, ...parts) {
 }
 
 function aesEcb(key, block) {
-  const c = crypto.createCipheriv('aes-128-ecb', key, null);
+  const c = crypto.createCipheriv('aes-128-ecb', key, Buffer.alloc(0));
   c.setAutoPadding(false);
   return Buffer.concat([c.update(block), c.final()]);
 }

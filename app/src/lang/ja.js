@@ -28,6 +28,7 @@ export default {
   seconds: '秒',
   autoSubs: '一致する字幕を読み込む',
   dtsConvert: 'DTS音声をドルビーデジタルで再生',
+  needsNewerTv: 'より新しいテレビが必要です',
   subLang: '字幕の言語',
   subLangAuto: '自動',
   subLangNone: 'なし',
@@ -237,6 +238,7 @@ export default {
   exitApp: 'アプリを終了しますか？',
   serviceError: 'アプリのサービスを開始できませんでした: {e}',
   errors: {
+    ENOTSUP: 'このテレビの webOS バージョンでは使用できません',
     EAUTH: 'ユーザー名またはパスワードが違います',
     EACCES: 'アクセスが拒否されました',
     ENOENT: '見つかりません',

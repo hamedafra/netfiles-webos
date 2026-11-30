@@ -28,6 +28,7 @@ export default {
   seconds: 'dtk',
   autoSubs: 'Muat subtitle yang cocok',
   dtsConvert: 'Putar suara DTS sebagai Dolby Digital',
+  needsNewerTv: 'Memerlukan TV yang lebih baru',
   subLang: 'Bahasa subtitle',
   subLangAuto: 'Otomatis',
   subLangNone: 'Tidak ada',
@@ -237,6 +238,7 @@ export default {
   exitApp: 'Keluar dari aplikasi?',
   serviceError: 'Layanan aplikasi tidak dapat dimulai: {e}',
   errors: {
+    ENOTSUP: 'Tidak tersedia di versi webOS TV ini',
     EAUTH: 'Nama pengguna atau kata sandi salah',
     EACCES: 'Akses ditolak',
     ENOENT: 'Tidak ditemukan',

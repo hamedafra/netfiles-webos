@@ -28,6 +28,7 @@ export default {
   seconds: 's',
   autoSubs: 'Cargar subtítulos coincidentes',
   dtsConvert: 'Reproducir el sonido DTS como Dolby Digital',
+  needsNewerTv: 'Requiere un televisor más nuevo',
   subLang: 'Idioma de los subtítulos',
   subLangAuto: 'Automático',
   subLangNone: 'Ninguno',
@@ -237,6 +238,7 @@ export default {
   exitApp: '¿Salir de la aplicación?',
   serviceError: 'El servicio de la aplicación no se inició: {e}',
   errors: {
+    ENOTSUP: 'No disponible en la versión de webOS de este televisor',
     EAUTH: 'Nombre de usuario o contraseña incorrectos',
     EACCES: 'Acceso denegado',
     ENOENT: 'No encontrado',

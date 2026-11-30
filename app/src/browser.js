@@ -4,7 +4,7 @@ import { t, num, fmtSize, fmtDate, errText, getLang, setLang, isRtl, LANGS } fro
 import * as settingsStore from './settings';
 import qrcode from 'qrcode-generator';
 import { icon, kindOf } from './icons';
-import { K, setBase, esc, isBack, dirKey, dialog, confirmBox, prompt, menu, toast } from './ui';
+import { K, setBase, esc, isBack, dirKey, dialog, confirmBox, prompt, menu, toast, scrollNearest } from './ui';
 import { openPlayer } from './player';
 import { openPhotos, openText } from './viewer';
 import { isWatched, setWatched, progress, clearAll as clearWatched } from './watched';
@@ -114,7 +114,7 @@ function renderSide() {
   const list = $('side-list');
   list.innerHTML = html;
   const sel = list.querySelector('.side-item.sel');
-  if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
+  scrollNearest(sel);
 }
 
 async function sideActivate(long) {
@@ -299,7 +299,12 @@ function defaultName(cfg) {
 async function editConn(existing, preset) {
   let type = existing ? (existing.flavor === 'nextcloud' ? 'nextcloud' : existing.type || 'smb') : preset && preset.type;
   if (!type) {
-    const r = await menu(t('chooseProtocol'), PROTOCOLS.map((p) => ({ id: p.id, label: p.label, sub: t(p.sub), icon: p.id === 'dlna' ? 'wifi' : 'server' })));
+    // Protocols this TV's webOS cannot run (older Node.js) are shown but disabled.
+    const needs = (S.caps && S.caps.needs) || {};
+    const r = await menu(t('chooseProtocol'), PROTOCOLS.map((p) => {
+      const need = needs[p.id === 'nextcloud' ? 'webdav' : p.id];
+      return { id: p.id, label: p.label, sub: need ? t('needsNewerTv') + ' (' + need + '+)' : t(p.sub), icon: p.id === 'dlna' ? 'wifi' : 'server', disabled: !!need };
+    }));
     if (!r) return;
     type = r;
     if (type === 'dlna') {
@@ -399,7 +404,7 @@ async function cloudSignIn(type, existing, ownKey) {
         for (;;) {
           let r;
           try { r = await api.linkWait(link.id, seen); } catch (e) { r = { state: 'error', error: e }; }
-          if (!ctl.el.isConnected) return;
+          if (!document.body.contains(ctl.el)) return;
           if (r.state === 'done') { result = r.cfg; ctl.close({ button: 'done' }); return; }
           if (r.state === 'error') { ctl.setMsg(errText(r.error), 'err'); return; }
           if (r.info && !seen) {
@@ -1474,6 +1479,7 @@ function bindPointer() {
 }
 
 export function startBrowser() {
+  api.caps().then((c) => { S.caps = c; }, () => {});
   setBase({ onKey });
   bindPointer();
   S.sideSel = 0;

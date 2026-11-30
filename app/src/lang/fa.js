@@ -28,6 +28,7 @@ export default {
   seconds: 'ثانیه',
   autoSubs: 'بارگذاری خودکار زیرنویس هم‌نام',
   dtsConvert: 'پخش صدای DTS به‌صورت Dolby Digital',
+  needsNewerTv: 'نیاز به تلویزیون جدیدتر',
   subLang: 'زبان زیرنویس',
   subLangAuto: 'خودکار',
   subLangNone: 'هیچ‌کدام',
@@ -237,6 +238,7 @@ export default {
   exitApp: 'از برنامه خارج می‌شوید؟',
   serviceError: 'سرویس برنامه اجرا نشد: {e}',
   errors: {
+    ENOTSUP: 'روی نسخهٔ webOS این تلویزیون در دسترس نیست',
     EAUTH: 'نام کاربری یا رمز عبور اشتباه است',
     EACCES: 'دسترسی مجاز نیست',
     ENOENT: 'پیدا نشد',

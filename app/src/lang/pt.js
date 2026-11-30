@@ -28,6 +28,7 @@ export default {
   seconds: 's',
   autoSubs: 'Carregar legendas correspondentes',
   dtsConvert: 'Reproduzir o som DTS como Dolby Digital',
+  needsNewerTv: 'Requer uma TV mais recente',
   subLang: 'Idioma das legendas',
   subLangAuto: 'Automático',
   subLangNone: 'Nenhum',
@@ -237,6 +238,7 @@ export default {
   exitApp: 'Sair do app?',
   serviceError: 'O serviço do app não iniciou: {e}',
   errors: {
+    ENOTSUP: 'Não disponível na versão do webOS desta TV',
     EAUTH: 'Nome de usuário ou senha incorretos',
     EACCES: 'Acesso negado',
     ENOENT: 'Não encontrado',

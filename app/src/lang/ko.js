@@ -28,6 +28,7 @@ export default {
   seconds: '초',
   autoSubs: '일치하는 자막 불러오기',
   dtsConvert: 'DTS 음성을 돌비 디지털로 재생',
+  needsNewerTv: '더 최신 TV가 필요합니다',
   subLang: '자막 언어',
   subLangAuto: '자동',
   subLangNone: '없음',
@@ -237,6 +238,7 @@ export default {
   exitApp: '앱을 종료할까요?',
   serviceError: '앱 서비스를 시작하지 못했습니다: {e}',
   errors: {
+    ENOTSUP: '이 TV의 webOS 버전에서는 사용할 수 없습니다',
     EAUTH: '사용자 이름 또는 비밀번호가 올바르지 않습니다',
     EACCES: '접근이 거부되었습니다',
     ENOENT: '찾을 수 없음',

@@ -29,10 +29,23 @@ export function langBase(code) {
   return LANG2[c] || c.split('-')[0];
 }
 
+// English names for engines without Intl.DisplayNames (Chromium < 81: webOS 4-6).
+const NAMES_EN = {
+  en: 'English', fa: 'Persian', ar: 'Arabic', de: 'German', es: 'Spanish', fr: 'French', it: 'Italian', pt: 'Portuguese', ru: 'Russian',
+  tr: 'Turkish', zh: 'Chinese', ja: 'Japanese', ko: 'Korean', hi: 'Hindi', id: 'Indonesian', th: 'Thai', vi: 'Vietnamese', my: 'Burmese',
+  nl: 'Dutch', pl: 'Polish', sv: 'Swedish', no: 'Norwegian', nb: 'Norwegian', da: 'Danish', fi: 'Finnish', el: 'Greek', he: 'Hebrew',
+  cs: 'Czech', ro: 'Romanian', hu: 'Hungarian', uk: 'Ukrainian', ur: 'Urdu', ms: 'Malay', bg: 'Bulgarian', hr: 'Croatian', sr: 'Serbian',
+  sl: 'Slovenian', sk: 'Slovak', is: 'Icelandic', ca: 'Catalan', eu: 'Basque', gl: 'Galician', bn: 'Bengali', ta: 'Tamil', te: 'Telugu',
+  et: 'Estonian', lv: 'Latvian', lt: 'Lithuanian', fil: 'Filipino',
+};
+
 export function langName(code) {
   if (!code || code === 'und') return '';
   const c = LANG2[code] || code;
-  if (typeof Intl === 'undefined' || !Intl.DisplayNames) return code;
+  if (typeof Intl === 'undefined' || !Intl.DisplayNames) {
+    const base = String(c).toLowerCase().split('-')[0];
+    return NAMES_EN[base] ? NAMES_EN[base] + (c.indexOf('-') > 0 ? ' (' + c.split('-').slice(1).join('-') + ')' : '') : code;
+  }
   for (const ui of [getLang(), 'en']) {
     try {
       const n = new Intl.DisplayNames([ui], { type: 'language' }).of(c);
