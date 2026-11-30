@@ -1,6 +1,6 @@
 {
   "name": "netfiles-webos",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "description": "Open-source network file manager for LG webOS TVs: SMB, FTP/FTPS, SFTP, WebDAV, S3, DLNA, Google Drive, OneDrive, Dropbox and MEGA",
   "license": "MIT",
