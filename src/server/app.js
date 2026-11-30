@@ -146,7 +146,7 @@ function create(opts) {
     if (partial) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + size;
     res.writeHead(partial ? 206 : 200, headers);
     if (req.method === 'HEAD' || !size) return res.end();
-    const conv = q && q.convert !== '0' && /\.(mkv|mk3d)$/i.test(p) ? await dcaPrep(c, p, b, st) : null;
+    const conv = /\.(mkv|mk3d)$/i.test(p) ? await dcaPrep(c, p, b, st) : null;
     if (conv) return streamConverted(res, b, p, conv, start, end);
     const rs = b.createReadStream(p, { start, end, parallel: 4 });
     rs.on('error', () => res.destroy());
@@ -393,7 +393,7 @@ function create(opts) {
         const b = await body(req);
         getBackend(b.c);
         getBackend(b.dest && b.dest.c);
-        return send(res, 200, { id: jobs.start({ op: b.op === 'move' ? 'move' : 'copy', c: String(b.c), paths: b.paths || [], dest: { c: String(b.dest.c), p: b.dest.p } }) });
+        return send(res, 200, { id: jobs.start({ op: ['move', 'zip', 'unzip'].indexOf(b.op) >= 0 ? b.op : 'copy', c: String(b.c), paths: b.paths || [], dest: { c: String(b.dest.c), p: b.dest.p } }) });
       }
       case 'GET /api/cloud':
         return send(res, 200, { google: oauth.configured('google'), onedrive: oauth.configured('onedrive'), dropbox: oauth.configured('dropbox') });

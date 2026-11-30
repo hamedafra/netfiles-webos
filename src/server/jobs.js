@@ -2,6 +2,8 @@
 // Background copy/move jobs between any two connections. Data streams
 // through the TV; nothing is stored on it.
 
+const zip = require('./zip');
+
 let nextId = 1;
 
 function join(dir, name) {
@@ -9,6 +11,9 @@ function join(dir, name) {
 }
 function base(p) {
   return p.replace(/\/+$/, '').split('/').pop();
+}
+function dirOf(p) {
+  return p.replace(/\/+$/, '').replace(/\/[^/]*$/, '') || '/';
 }
 function withSuffix(name, n) {
   const m = /^(.*?)(\.[^.]*)?$/.exec(name);
@@ -54,7 +59,9 @@ class Jobs {
     try {
       const src = this.getBackend(spec.c);
       const dst = this.getBackend(spec.dest.c);
-      for (const p of spec.paths) {
+      if (spec.op === 'zip') await this._zip(job, src, spec.paths);
+      else if (spec.op === 'unzip') { for (const p of spec.paths) if (!job.cancelFlag) await this._unzip(job, src, p); }
+      else for (const p of spec.paths) {
         if (job.cancelFlag) break;
         const target = join(spec.dest.p, base(p));
         if (spec.c === spec.dest.c && (spec.dest.p + '/').indexOf(p.replace(/\/+$/, '') + '/') === 0) {
@@ -76,6 +83,42 @@ class Jobs {
     }
     job.current = '';
     job.finished = Date.now();
+  }
+
+  // One archive next to the first item: "<item>.zip" for one item, "<folder>.zip" for several.
+  async _zip(job, b, paths) {
+    if (!paths.length) return;
+    const dir = dirOf(paths[0]);
+    const name = (paths.length === 1 ? base(paths[0]) : (base(dir) || 'Archive')) + '.zip';
+    const to = await this._free(b, join(dir, name));
+    job.current = base(to);
+    const w = await b.openWrite(to, false);
+    let ok = false;
+    try {
+      await zip.writeZip(b, paths, w, {
+        cancelled: () => job.cancelFlag,
+        onFile: (n, size) => { job.files++; job.bytes += size; job.current = n; },
+        onBytes: (n) => { job.bytesDone += n; },
+        done: () => { job.filesDone++; },
+      });
+      ok = !job.cancelFlag;
+    } finally {
+      await w.close();
+      if (!ok) { try { await b.remove(to); } catch (e) { /* best effort */ } }
+    }
+  }
+
+  // Into a new folder named after the archive, next to it.
+  async _unzip(job, b, p) {
+    const folder = await this._free(b, join(dirOf(p), base(p).replace(/\.zip$/i, '') || 'Archive'));
+    await zip.extractZip(b, p, b, folder, {
+      cancelled: () => job.cancelFlag,
+      onTotal: (files, bytes) => { job.files += files; job.bytes += bytes; },
+      onFile: (n) => { job.current = n; },
+      onBytes: (n) => { job.bytesDone += n; },
+      free: (q) => this._free(b, q),
+      done: () => { job.filesDone++; },
+    });
   }
 
   async _exists(b, p) {

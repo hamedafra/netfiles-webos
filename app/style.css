@@ -280,7 +280,8 @@ html[lang='zh'] body, html[lang='ja'] body, html[lang='ko'] body, html[lang='th'
 
 html[dir='rtl'] .row .name { text-align: right; }
 html[dir='ltr'] .row .name { text-align: left; }
-.player video::-webkit-media-text-track-container { transition: transform .3s; }
+/* Subtitles keep a gap above the bottom edge (TV overscan), and move above the control bar while it shows. */
+.player video::-webkit-media-text-track-container { transition: transform .3s; transform: translateY(-56px); }
 .player.osd-on video::-webkit-media-text-track-container { transform: translateY(-330px); }
 
 .dialog.wide { width: 1240px; }

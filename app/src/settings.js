@@ -10,19 +10,14 @@ const DEFAULTS = {
   autoSubs: true, // load a matching subtitle automatically
   subLang: 'auto', // auto (app language when the audio is in another language) | none | language code
   forcedSubs: true, // turn on forced subtitles by themselves
-  audioConvert: true, // convert surround audio the TV cannot decode to AC-3 while streaming
   chZoom: true, // CH +/- zooms photos
   slide: 5, // slideshow seconds
   photoZoom: 'fit', // fit | fill
 };
 
-// Settings that were renamed: new key -> old key (the old value is kept).
-const RENAMED = { audioConvert: 'dtsConvert' };
-
 export function get(key) {
   try {
-    let v = localStorage.getItem('nf.' + key);
-    if (v === null && RENAMED[key]) v = localStorage.getItem('nf.' + RENAMED[key]);
+    const v = localStorage.getItem('nf.' + key);
     return v === null ? DEFAULTS[key] : JSON.parse(v);
   } catch (e) {
     return DEFAULTS[key];

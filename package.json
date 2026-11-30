@@ -6,7 +6,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "node src/dev.js",
-    "test": "node test/unit.js && node tools/check-lang.js",
+    "test": "node test/unit.js && node test/zip.js && node tools/check-lang.js",
     "build": "node tools/build.js"
   },
   "devDependencies": {

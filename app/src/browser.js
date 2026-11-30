@@ -499,7 +499,6 @@ async function settings(startId) {
     { id: 'autoSubs', label: t('autoSubs'), sub: onOff(g('autoSubs')), icon: 'sub' },
     { id: 'subLang', label: t('subLang'), sub: subLangLabel(g('subLang')), icon: 'lang' },
     { id: 'forcedSubs', label: t('forcedSubs'), sub: onOff(g('forcedSubs')), icon: 'sub' },
-    { id: 'audioConvert', label: t('audioConvert'), sub: onOff(g('audioConvert')), icon: 'audio' },
     { id: 'subSize', label: t('subSize'), sub: t('size_' + subStyle.size), icon: 'text' },
     { id: 'subBg', label: t('subBg'), sub: onOff(subStyle.bg), icon: 'sub' },
     { id: 'chZoom', label: t('chZoom'), sub: onOff(g('chZoom')), icon: 'search', sep: true },
@@ -523,7 +522,7 @@ async function settings(startId) {
       break;
     }
     case 'hidden': toggle('hidden'); S.showHidden = g('hidden'); applyEntries(); render(); break;
-    case 'confirmDelete': case 'rememberLast': case 'scanOnStart': case 'autoNext': case 'autoSubs': case 'forcedSubs': case 'audioConvert': case 'chZoom': toggle(r); break;
+    case 'confirmDelete': case 'rememberLast': case 'scanOnStart': case 'autoNext': case 'autoSubs': case 'forcedSubs': case 'chZoom': toggle(r); break;
     case 'subLang': {
       const v = await pick(t('subLang'), ['auto', 'none'].concat(SUB_LANGS), g('subLang'), subLangLabel);
       if (v) settingsStore.set('subLang', v);
@@ -598,7 +597,7 @@ function jobsHtml() {
     const pct = j.bytes ? Math.round((j.bytesDone / j.bytes) * 100) : (j.state === 'done' ? 100 : 0);
     const st = { running: t('jobRunning'), done: t('jobDone'), error: t('jobError'), cancelled: t('jobCancelled'), queued: t('jobQueuedState') }[j.state];
     const dest = conn(j.dest.c);
-    return '<div class="job ' + j.state + '"><div class="jt"><span class="jn">' + esc((j.op === 'move' ? t('jobMove') : t('jobCopy')) + ' → ' + (dest ? dest.name : '') + j.dest.p) + '</span><span>' + esc(st) + '</span></div>' +
+    return '<div class="job ' + j.state + '"><div class="jt"><span class="jn">' + esc(({ move: t('jobMove'), zip: t('jobZip'), unzip: t('jobUnzip') }[j.op] || t('jobCopy')) + ' → ' + (dest ? dest.name : '') + j.dest.p) + '</span><span>' + esc(st) + '</span></div>' +
       '<div class="bar"><i style="width:' + pct + '%"></i></div><div class="js">' +
       esc(num(j.filesDone) + '/' + num(j.files) + ' ' + t('files') + ' · ' + fmtSize(j.bytesDone) + ' / ' + fmtSize(j.bytes) + (j.current ? ' · ' + j.current : '') + (j.error ? ' · ' + errText(j.error) : '')) + '</div></div>';
   }).join('') + '</div>';
@@ -1031,6 +1030,13 @@ function tools() {
   }
   const out = [{ id: 'search', icon: 'search', label: t('search') }];
   if (S.clip && !atConnRoot()) out.push({ id: 'paste', icon: 'paste', label: t('paste') });
+  if (S.selectMode && S.checked.size) {
+    out.push(
+      { id: 'sel:copy', icon: 'copy', label: t('copy') },
+      { id: 'sel:move', icon: 'move', label: t('move') },
+      { id: 'sel:delete', icon: 'trash', label: t('del') }
+    );
+  }
   if (S.selectMode) out.push({ id: 'select', icon: 'close', label: t('doneSelecting'), on: true });
   out.push({ id: 'view', icon: S.view === 'grid' ? 'grid' : 'list', label: t('sortView') }, { id: 'more', icon: 'more', label: '' });
   return out;
@@ -1165,20 +1171,30 @@ function reloadView(selName) {
   return openPath(S.cur.path, true, selName);
 }
 
+const isZip = (p) => /\.zip$/i.test(p);
+
+// Actions for the ticked files (selection mode): used by the options menu, the More menu and the toolbar.
+function selectionItems() {
+  const items = [
+    { id: 'copy', label: t('copy'), icon: 'copy' },
+    { id: 'move', label: t('move'), icon: 'move' },
+    { id: 'delete', label: t('del'), icon: 'trash' },
+    { id: 'zip', label: t('zip'), icon: 'zip' },
+  ];
+  if (selectedPaths().some(isZip)) items.push({ id: 'unzip', label: t('unzip'), icon: 'unzip' });
+  if (selectedPaths().some((p) => kindOf({ name: p }) === 'video')) {
+    items.push({ id: 'watchedOn', label: t('markWatched'), icon: 'check' }, { id: 'watchedOff', label: t('markUnwatched'), icon: 'refresh' });
+  }
+  return items;
+}
+
 async function itemMenu() {
   const it = S.items[S.sel];
   const multi = S.selectMode && S.checked.size;
   const atRoot = atConnRoot() && !S.search;
   let items;
   if (multi) {
-    items = [
-      { id: 'copy', label: t('copy'), icon: 'copy' },
-      { id: 'move', label: t('move'), icon: 'move' },
-      { id: 'delete', label: t('del'), icon: 'trash' },
-    ];
-    if (selectedPaths().some((p) => kindOf({ name: p }) === 'video')) {
-      items.push({ id: 'watchedOn', label: t('markWatched'), icon: 'check' }, { id: 'watchedOff', label: t('markUnwatched'), icon: 'refresh' });
-    }
+    items = selectionItems();
   } else {
     if (!it || it.up) return;
     const kind = kindOf(it);
@@ -1194,13 +1210,18 @@ async function itemMenu() {
         { id: 'rename', label: t('rename'), icon: 'rename' },
         { id: 'copy', label: t('copy'), icon: 'copy' },
         { id: 'move', label: t('move'), icon: 'move' },
-        { id: 'delete', label: t('del'), icon: 'trash' }
+        { id: 'delete', label: t('del'), icon: 'trash' },
+        { id: 'zip', label: t('zip'), icon: 'zip' }
       );
+      if (!it.isDirectory && isZip(it.name)) items.push({ id: 'unzip', label: t('unzip'), icon: 'unzip' });
     }
     items.push({ id: 'info', label: t('info'), icon: 'info' });
   }
   const r = await menu(multi ? t('selected', { n: S.checked.size }) : it.name, items);
-  if (!r) return;
+  if (r) return itemAction(r, it, multi);
+}
+
+async function itemAction(r, it, multi) {
   const paths = selectedPaths();
   if (r === 'open') return activateItem(false);
   if (r === 'start') return openFile(it, true);
@@ -1216,6 +1237,19 @@ async function itemMenu() {
     closeSearch(true);
     S.cur.stack.push({ path: S.cur.path, sel: S.sel, top: S.top });
     return openPath(dir, false, it.name);
+  }
+  if (r === 'zip' || r === 'unzip') {
+    const list = r === 'unzip' ? paths.filter(isZip) : paths;
+    if (!list.length) return;
+    try {
+      // The service puts the archive (or the extracted folder) next to the files.
+      await api.startJob(r, S.cur.c, list, { c: S.cur.c, p: list[0].replace(/\/[^/]*$/, '') || '/' });
+      toast(t('jobQueued'));
+      refreshJobs();
+    } catch (e) { toast(errText(e), true); }
+    S.selectMode = false;
+    S.checked.clear();
+    return render();
   }
   if (r === 'copy' || r === 'move') {
     S.clip = { op: r, c: S.cur.c, paths };
@@ -1272,11 +1306,13 @@ async function sortViewMenu() {
 
 async function moreMenu() {
   const root = atConnRoot();
-  const items = [
-    { id: 'select', label: S.selectMode ? t('doneSelecting') : t('select'), icon: 'select', disabled: root },
+  // With files ticked, their actions come first.
+  const items = S.selectMode && S.checked.size ? selectionItems().map((x) => Object.assign(x, { id: 'sel:' + x.id })) : [];
+  items.push(
+    { id: 'select', label: S.selectMode ? t('doneSelecting') : t('select'), icon: 'select', disabled: root, sep: items.length > 0 },
     { id: 'newfolder', label: t('newFolder'), icon: 'newfolder', disabled: root, sep: true },
-    { id: 'newfile', label: t('newFile'), icon: 'newfile', disabled: root },
-  ];
+    { id: 'newfile', label: t('newFile'), icon: 'newfile', disabled: root }
+  );
   if (S.clip) items.push({ id: 'paste', label: t('paste'), icon: 'paste', disabled: root });
   items.push({ id: 'goto', label: t('goToFolder'), icon: 'goto', sep: true }, { id: 'refresh', label: t('refresh'), icon: 'refresh' });
   const r = await menu('', items);
@@ -1285,6 +1321,7 @@ async function moreMenu() {
 
 async function toolAction(id) {
   if (!S.cur) return;
+  if (id.indexOf('sel:') === 0) { if (S.selectMode && S.checked.size) itemAction(id.slice(4), null, true); return; }
   if (id.indexOf('scope:') === 0) {
     S.search.scope = id.slice(6);
     store('nf.searchScope', S.search.scope);
@@ -1445,7 +1482,44 @@ function exitToHome() {
 }
 
 // ---------------- pointer (Magic Remote) ----------------
+// Magic Remote in pointer mode: OK is a mouse click, not a key, so a long OK
+// press must be detected from the mouse button too (650 ms, like the key).
+// The click that follows a long press is swallowed.
+function longPress(container, selector, onLong) {
+  let timer = null, fired = false;
+  container.addEventListener('mousedown', (ev) => {
+    if (ev.button) return;
+    const r = ev.target.closest(selector);
+    if (!r) return;
+    fired = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => { fired = true; onLong(r); }, 650);
+  });
+  const cancel = () => clearTimeout(timer);
+  container.addEventListener('mouseup', cancel);
+  container.addEventListener('mouseleave', cancel);
+  container.addEventListener('click', (ev) => {
+    if (!fired) return;
+    fired = false;
+    ev.stopImmediatePropagation();
+    ev.preventDefault();
+  }, true);
+}
+
 function bindPointer() {
+  longPress($('side-list'), '.side-item', (r) => {
+    S.zone = 'side';
+    S.sideSel = +r.getAttribute('data-i');
+    render();
+    sideActivate(true);
+  });
+  longPress($('content'), '.row, .tile', (r) => {
+    if (r.getAttribute('data-i') === null) return;
+    S.zone = 'list';
+    S.sel = +r.getAttribute('data-i');
+    render();
+    itemMenu();
+  });
   $('side-list').addEventListener('click', (ev) => {
     const r = ev.target.closest('.side-item');
     if (!r) return;
