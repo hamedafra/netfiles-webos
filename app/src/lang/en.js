@@ -29,6 +29,7 @@ export default {
   autoSubs: 'Load matching subtitles',
   dtsConvert: 'Play DTS sound as Dolby Digital',
   needsNewerTv: 'Needs a newer TV',
+  vaultFailed: 'Saved passwords of {n} server(s) could not be read on this TV. Please enter them again.',
   subLang: 'Subtitle language',
   subLangAuto: 'Automatic',
   subLangNone: 'None',

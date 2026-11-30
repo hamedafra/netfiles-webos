@@ -29,6 +29,7 @@ export default {
   autoSubs: 'Загружать подходящие субтитры',
   dtsConvert: 'Воспроизводить звук DTS как Dolby Digital',
   needsNewerTv: 'Нужен более новый телевизор',
+  vaultFailed: 'Не удалось прочитать на этом телевизоре сохранённые пароли {n} сервера(ов). Введите их снова.',
   subLang: 'Язык субтитров',
   subLangAuto: 'Автоматически',
   subLangNone: 'Нет',

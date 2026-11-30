@@ -29,6 +29,7 @@ export default {
   autoSubs: 'โหลดคำบรรยายที่ตรงกัน',
   dtsConvert: 'เล่นเสียง DTS เป็น Dolby Digital',
   needsNewerTv: 'ต้องใช้ทีวีรุ่นใหม่กว่า',
+  vaultFailed: 'ไม่สามารถอ่านรหัสผ่านที่บันทึกไว้ของเซิร์ฟเวอร์ {n} เครื่องบนทีวีนี้ได้ โปรดป้อนอีกครั้ง',
   subLang: 'ภาษาคำบรรยาย',
   subLangAuto: 'อัตโนมัติ',
   subLangNone: 'ไม่มี',

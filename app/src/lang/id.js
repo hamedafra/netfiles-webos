@@ -29,6 +29,7 @@ export default {
   autoSubs: 'Muat subtitle yang cocok',
   dtsConvert: 'Putar suara DTS sebagai Dolby Digital',
   needsNewerTv: 'Memerlukan TV yang lebih baru',
+  vaultFailed: 'Kata sandi tersimpan untuk {n} server tidak dapat dibaca di TV ini. Silakan masukkan lagi.',
   subLang: 'Bahasa subtitle',
   subLangAuto: 'Otomatis',
   subLangNone: 'Tidak ada',

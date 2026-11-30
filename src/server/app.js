@@ -9,6 +9,7 @@ const { toVtt, decode } = require('./subtitles');
 const { discover } = require('./discover');
 const wol = require('./wol');
 const caps = require('./caps');
+const vault = require('./vault');
 const { openReader } = require('./media/reader');
 const embedded = require('./media/embedded');
 const dtsStream = require('./media/dts-stream');
@@ -339,6 +340,20 @@ function create(opts) {
       case 'POST /api/wol': {
         const b = await body(req);
         return send(res, 200, Object.assign({ ok: true }, await wol.wake(b.mac, b.host)));
+      }
+      case 'POST /api/vault/init': {
+        const b = await body(req);
+        vault.init(b.key, b.device);
+        return send(res, 200, { ok: true, device: !!b.device });
+      }
+      case 'POST /api/vault/seal': {
+        const b = await body(req);
+        return send(res, 200, { conns: (b.conns || []).map((c) => vault.sealConn(c)) });
+      }
+      case 'POST /api/vault/open': {
+        const b = await body(req);
+        const r = (b.conns || []).map((c) => vault.openConn(c));
+        return send(res, 200, { conns: r.map((x) => x.conn), failed: r.filter((x) => !x.ok).map((x) => x.conn.id), plain: r.some((x) => x.plain) });
       }
       case 'GET /api/caps':
         return send(res, 200, { node: caps.node, needs: caps.needs });

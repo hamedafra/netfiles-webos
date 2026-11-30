@@ -29,6 +29,7 @@ export default {
   autoSubs: 'मेल खाते सबटाइटल लोड करें',
   dtsConvert: 'DTS ध्वनि को Dolby Digital के रूप में चलाएँ',
   needsNewerTv: 'नए टीवी की आवश्यकता है',
+  vaultFailed: 'इस टीवी पर {n} सर्वर के सहेजे गए पासवर्ड पढ़े नहीं जा सके। कृपया उन्हें फिर से दर्ज करें।',
   subLang: 'उपशीर्षक की भाषा',
   subLangAuto: 'स्वचालित',
   subLangNone: 'कोई नहीं',

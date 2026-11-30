@@ -29,6 +29,7 @@ export default {
   autoSubs: 'Charger les sous-titres correspondants',
   dtsConvert: 'Lire le son DTS en Dolby Digital',
   needsNewerTv: 'Nécessite un téléviseur plus récent',
+  vaultFailed: 'Les mots de passe enregistrés de {n} serveur(s) n’ont pas pu être lus sur ce téléviseur. Veuillez les saisir à nouveau.',
   subLang: 'Langue des sous-titres',
   subLangAuto: 'Automatique',
   subLangNone: 'Aucune',

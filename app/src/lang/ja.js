@@ -29,6 +29,7 @@ export default {
   autoSubs: '一致する字幕を読み込む',
   dtsConvert: 'DTS音声をドルビーデジタルで再生',
   needsNewerTv: 'より新しいテレビが必要です',
+  vaultFailed: 'このテレビでは {n} 台のサーバーの保存済みパスワードを読み取れませんでした。もう一度入力してください。',
   subLang: '字幕の言語',
   subLangAuto: '自動',
   subLangNone: 'なし',

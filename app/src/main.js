@@ -1,6 +1,8 @@
 import { applyDocLang, t } from './i18n';
+import { toast } from './ui';
 import { start, api } from './api';
 import { startBrowser, showFatal } from './browser';
+import { initVault, loadConns } from './vault';
 
 // Flex `gap` arrived in Chromium 84; older TVs (webOS 4-6) get margin fallbacks (tools/legacy-css.js).
 (function () {
@@ -13,13 +15,15 @@ import { startBrowser, showFatal } from './browser';
   document.body.removeChild(d);
 })();
 applyDocLang();
+let conns = [], failed = [];
 start()
+  .then(() => initVault())
+  .then(() => loadConns())
+  .then((r) => { conns = r.conns; failed = r.failed || []; return api.setConnections(conns); })
   .then(() => {
-    let conns = [];
-    try { conns = JSON.parse(localStorage.getItem('nf.conns') || '[]'); } catch (e) { /* ignore */ }
-    return api.setConnections(conns);
+    startBrowser(conns);
+    if (failed.length) toast(t('vaultFailed', { n: failed.length }), true);
   })
-  .then(() => startBrowser())
   .catch((e) => {
     startBrowser();
     showFatal(t('serviceError', { e: e.message }));

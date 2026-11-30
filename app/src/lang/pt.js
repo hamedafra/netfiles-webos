@@ -29,6 +29,7 @@ export default {
   autoSubs: 'Carregar legendas correspondentes',
   dtsConvert: 'Reproduzir o som DTS como Dolby Digital',
   needsNewerTv: 'Requer uma TV mais recente',
+  vaultFailed: 'Não foi possível ler nesta TV as senhas salvas de {n} servidor(es). Digite-as novamente.',
   subLang: 'Idioma das legendas',
   subLangAuto: 'Automático',
   subLangNone: 'Nenhum',

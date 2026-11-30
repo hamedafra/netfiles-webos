@@ -9,6 +9,7 @@ import { openPlayer } from './player';
 import { openPhotos, openText } from './viewer';
 import { isWatched, setWatched, progress, clearAll as clearWatched } from './watched';
 import { SUB_LANGS, langName } from './langs';
+import { saveConns } from './vault';
 
 const VERSION = __VERSION__;
 const $ = (id) => document.getElementById(id);
@@ -21,7 +22,7 @@ function store(key, v) {
 }
 
 const S = {
-  conns: load('nf.conns', []),
+  conns: [], // set by startBrowser (decrypted by the vault, memory only)
   cur: null, // { c, path, stack: [{path, sel, top}] }
   entries: [],
   items: [],
@@ -53,7 +54,7 @@ function join(dir, name) {
 }
 
 function syncConnections() {
-  store('nf.conns', S.conns);
+  saveConns(S.conns).catch(() => {});
   return api.setConnections(S.conns);
 }
 
@@ -440,7 +441,7 @@ async function syncUpdatedConfigs() {
       const i = S.conns.findIndex((x) => x.id === c.id);
       if (i >= 0) S.conns[i] = Object.assign({}, S.conns[i], c);
     }
-    store('nf.conns', S.conns);
+    saveConns(S.conns).catch(() => {});
   } catch (e) { /* ignore */ }
 }
 
@@ -1361,7 +1362,7 @@ function onKey(e) {
     if (d === 'next' && S.cur) { S.zone = 'list'; render(); return true; }
     if (isBack(e)) {
       if (S.cur) { S.zone = 'list'; render(); return true; }
-      confirmBox(t('exitApp'), '', t('yes')).then((y) => { if (y) window.close(); });
+      exitToHome();
       return true;
     }
     return false;
@@ -1435,6 +1436,14 @@ function onKey(e) {
   return false;
 }
 
+// Back on the entry page: let webOS decide (LG's Back button guideline): on
+// webOS 6+ it shows the system exit popup, on webOS 5 and older the Home launcher.
+function exitToHome() {
+  const sys = window.webOSSystem || window.PalmSystem;
+  if (sys && typeof sys.platformBack === 'function') { sys.platformBack(); return; }
+  confirmBox(t('exitApp'), '', t('yes')).then((y) => { if (y) window.close(); });
+}
+
 // ---------------- pointer (Magic Remote) ----------------
 function bindPointer() {
   $('side-list').addEventListener('click', (ev) => {
@@ -1478,7 +1487,8 @@ function bindPointer() {
   });
 }
 
-export function startBrowser() {
+export function startBrowser(conns) {
+  if (conns) S.conns = conns;
   api.caps().then((c) => { S.caps = c; }, () => {});
   setBase({ onKey });
   bindPointer();

@@ -64,11 +64,13 @@ export function subUrl(c, p) {
 // If the service died (killed by the TV, crashed, or reinstalled), start it
 // again, resend the server list and retry the request once.
 let lastConnections = [];
+let lastVault = null; // the service forgets the vault key when it restarts
 let restarting = null;
 function restartService() {
   if (!isTV()) return Promise.reject(Object.assign(new Error('service unreachable'), { code: 'ESERVICE' }));
   if (!restarting) {
     restarting = start()
+      .then(() => (lastVault ? rawCall('POST', '/api/vault/init', lastVault) : null))
       .then(() => rawCall('POST', '/api/connections', { connections: lastConnections }))
       .then((v) => { restarting = null; return v; }, (e) => { restarting = null; throw e; });
   }
@@ -166,6 +168,9 @@ export const api = {
   mediaTracks: (c, p) => call('GET', '/api/media/tracks', null, { c, p }),
   wol: (mac, host) => call('POST', '/api/wol', { mac, host }),
   caps: () => call('GET', '/api/caps'),
+  vaultInit: (key, device) => { lastVault = { key, device }; return call('POST', '/api/vault/init', lastVault); },
+  vaultSeal: (conns) => call('POST', '/api/vault/seal', { conns }),
+  vaultOpen: (conns) => call('POST', '/api/vault/open', { conns }),
   arp: (host) => call('GET', '/api/arp', null, { host }),
   space: (c, p) => call('GET', '/api/space', null, { c, p }),
   text: (c, p) => call('GET', '/api/text', null, { c, p }),

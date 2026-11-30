@@ -29,6 +29,7 @@ export default {
   autoSubs: 'Passende Untertitel laden',
   dtsConvert: 'DTS-Ton als Dolby Digital abspielen',
   needsNewerTv: 'Erfordert einen neueren Fernseher',
+  vaultFailed: 'Gespeicherte Passwörter von {n} Server(n) konnten auf diesem Fernseher nicht gelesen werden. Bitte erneut eingeben.',
   subLang: 'Untertitelsprache',
   subLangAuto: 'Automatisch',
   subLangNone: 'Keine',

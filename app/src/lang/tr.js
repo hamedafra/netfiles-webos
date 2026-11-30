@@ -29,6 +29,7 @@ export default {
   autoSubs: 'Eşleşen altyazıları yükle',
   dtsConvert: 'DTS sesini Dolby Digital olarak çal',
   needsNewerTv: 'Daha yeni bir TV gerekir',
+  vaultFailed: 'Bu TV’de {n} sunucunun kayıtlı parolaları okunamadı. Lütfen yeniden girin.',
   subLang: 'Altyazı dili',
   subLangAuto: 'Otomatik',
   subLangNone: 'Yok',

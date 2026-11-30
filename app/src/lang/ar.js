@@ -29,6 +29,7 @@ export default {
   autoSubs: 'تحميل الترجمة المطابقة',
   dtsConvert: 'تشغيل صوت DTS بصيغة Dolby Digital',
   needsNewerTv: 'يتطلب تلفازًا أحدث',
+  vaultFailed: 'تعذّرت قراءة كلمات المرور المحفوظة لـ {n} خادم على هذا التلفاز. يُرجى إدخالها مرة أخرى.',
   subLang: 'لغة الترجمة',
   subLangAuto: 'تلقائي',
   subLangNone: 'بدون',

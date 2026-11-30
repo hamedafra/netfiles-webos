@@ -29,6 +29,7 @@ export default {
   autoSubs: 'بارگذاری خودکار زیرنویس هم‌نام',
   dtsConvert: 'پخش صدای DTS به‌صورت Dolby Digital',
   needsNewerTv: 'نیاز به تلویزیون جدیدتر',
+  vaultFailed: 'رمزهای ذخیره‌شدهٔ {n} سرور روی این تلویزیون خوانده نشد. لطفاً دوباره واردشان کنید.',
   subLang: 'زبان زیرنویس',
   subLangAuto: 'خودکار',
   subLangNone: 'هیچ‌کدام',

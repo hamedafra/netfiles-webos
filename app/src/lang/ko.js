@@ -29,6 +29,7 @@ export default {
   autoSubs: '일치하는 자막 불러오기',
   dtsConvert: 'DTS 음성을 돌비 디지털로 재생',
   needsNewerTv: '더 최신 TV가 필요합니다',
+  vaultFailed: '이 TV에서 서버 {n}개의 저장된 비밀번호를 읽을 수 없습니다. 다시 입력해 주세요.',
   subLang: '자막 언어',
   subLangAuto: '자동',
   subLangNone: '없음',
