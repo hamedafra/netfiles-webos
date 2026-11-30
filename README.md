@@ -48,7 +48,8 @@ Everything is streamed over the network; nothing is copied to the TV.
 - Search in **This Folder**, **Sub Folders** or **All Folders** (the folder and everything below it) — results appear while searching
 - Copy and move between any two servers (even SMB → Google Drive), rename, delete, new folder, new file, go to folder
 - Compress files and folders to ZIP and extract ZIP archives, right on the server (ZIP64, so files over 4 GB work too)
-- Multi-select, background transfers with progress
+- **Multi-select** (green button): copy, move, delete, zip or mark watched many files at once — the actions sit in the top bar while files are ticked
+- Background transfers with progress, and a **Transfers** panel to follow or cancel them
 - Text viewer for `.txt`, `.srt`, `.nfo`, `.log` and similar files
 
 **Video and music**
@@ -74,7 +75,7 @@ Everything is streamed over the network; nothing is copied to the TV.
 
 **Privacy**
 - No account, no telemetry, no ads
-- The app talks to your servers directly; passwords and tokens stay on the TV
+- The app talks to your servers directly; passwords and tokens stay on the TV and are stored **encrypted** (AES-256-GCM, with a key tied to that TV)
 - The local service listens on `127.0.0.1` only (a phone sign-in page is opened on the LAN only while you sign in to Google Drive or Dropbox)
 
 ## Supported servers
@@ -202,7 +203,7 @@ node tools/build.js --no-ipk && node src/dev.js
 Tests:
 
 ```bash
-npm test                                             # unit tests + language packs
+npm test                                             # unit tests + ZIP + language packs
 node test/backend-contract.js '<connection json>'    # any backend against a live server
 node test/smb-login.js <host> <user>                 # SMB login diagnostics (hidden password prompt)
 node test/mega-login.js                              # MEGA end-to-end test with your account
@@ -227,6 +228,7 @@ Demo library and screenshots: `tools/demo/make-demo.sh` and `tools/demo/screensh
 - Files are read in parallel chunks and served to the TV's own media player as HTTP Range streams, so seeking in a 50 GB movie on a NAS is instant and nothing is written to the TV.
 - Each protocol is a backend with the same small interface ([`src/server/backends/CONTRACT.md`](src/server/backends/CONTRACT.md)) and passes the same shared test.
 - **Surround audio conversion** (`src/server/media/`): a JavaScript port of FFmpeg's DCA (Coherent Acoustics) core decoder (bit-exact with FFmpeg's fixed-point output) and AC-3 encoder. While such an MKV streams to the TV, each audio block is decoded and its sound re-encoded as AC-3 inside the same bytes; empty space becomes Void elements, so every element keeps its size and position and Range requests stay valid. Lossless extensions are skipped (the TV could not play them anyway); the core is converted to 5.1 at 448–640 kbps.
+- **ZIP** (`src/server/zip.js`): archives are written in one pass straight to the server (data descriptors, ZIP64 when needed) and read from the end of the file with Range reads, so the TV never holds a whole archive. Video, music, pictures and other already-compressed files are stored as they are, everything else is deflated.
 - **Embedded subtitles**: the MKV Cues index (or the MP4 sample table) gives the exact position of every subtitle line, so the service reads only those few kilobytes. PGS images are decoded and drawn on a canvas over the video.
 
 ## Limitations
@@ -237,6 +239,7 @@ Demo library and screenshots: `tools/demo/make-demo.sh` and `tools/demo/screensh
 - **Google Drive** with the built-in key is limited by Google to 100 users unless the app is verified; use your own key to avoid this.
 - Playback is done by the TV's player, so codecs the TV does not support cannot be played. The surround audio conversion above is the exception (MKV files only; MP4 and TS are not converted yet).
 - Embedded subtitles in files without an index are read only for files up to 4 GB; DVD (VobSub) image subtitles are not supported.
+- **ZIP**: password-protected archives and compression methods other than Deflate (e.g. LZMA, BZip2) cannot be extracted; 7z and RAR are not supported.
 
 ## Languages
 
