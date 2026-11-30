@@ -12,5 +12,6 @@
   "resolution": "1920x1080",
   "disableBackHistoryAPI": true,
   "supportTouchMode": "none",
-  "requiredPermissions": ["time.query", "deviceid.query"]
+  "requiredPermissions": ["time.query", "deviceid.query"],
+  "requiredACG": ["deviceinfo.query"]
 }
