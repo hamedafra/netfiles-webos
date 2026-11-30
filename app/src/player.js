@@ -3,7 +3,7 @@
 //
 // The playlist is whatever list the user played from (the folder in its
 // current sort order, or search results), so next/previous follow it.
-import { api, fileUrl, subUrl, embeddedSubStream } from './api';
+import { api, fileUrl, subUrl, embeddedSubStream, isTV } from './api';
 import { t, fmtTime, num, getLang } from './i18n';
 import { PgsTrack } from './pgs';
 import { langBase, langName, fileLang, isForcedName, isSdhName } from './langs';
@@ -618,7 +618,10 @@ export function openPlayer(opts) {
   };
   const onUp = (e) => { if (e.keyCode === K.LEFT || e.keyCode === K.RIGHT) seekRepeat = 0; };
   document.addEventListener('keyup', onUp);
-  layer.onClose = () => document.removeEventListener('keyup', onUp);
+  layer.onClose = () => {
+    document.removeEventListener('keyup', onUp);
+    document.removeEventListener('cursorStateChange', onCursor);
+  };
 
   // Pointer: click buttons, click the bar to seek, click the picture to pause.
   osd.addEventListener('click', (ev) => {
@@ -637,7 +640,13 @@ export function openPlayer(opts) {
     }
   });
   el.addEventListener('click', () => togglePlay());
-  el.addEventListener('mousemove', () => showOsd(media.paused));
+  // On the TV the controls come back when the Magic Remote pointer appears
+  // (webOS cursorStateChange), not on every mousemove: a remote held in the hand
+  // sends small moves all the time (also right after a key press), which would
+  // bring the bar back the moment Back hides it.
+  const onCursor = (ev) => { if (ev.detail && ev.detail.visibility) showOsd(media.paused); };
+  if (isTV()) document.addEventListener('cursorStateChange', onCursor);
+  else el.addEventListener('mousemove', () => showOsd(media.paused));
 
   applyCueStyle();
   push(layer);
