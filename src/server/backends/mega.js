@@ -13,7 +13,6 @@
 const http = require('http');
 const https = require('https');
 const nodeCrypto = require('crypto');
-const { URL } = require('url');
 const { Readable, PassThrough } = require('stream');
 
 // ---- Web Crypto shim for Node < 19 (megajs: getRandomValues, subtle.digest) --

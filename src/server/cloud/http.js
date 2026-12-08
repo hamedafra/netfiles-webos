@@ -2,7 +2,6 @@
 // Small HTTPS client for the cloud APIs: keep-alive, JSON helpers, streams.
 const http = require('http');
 const https = require('https');
-const { URL } = require('url');
 
 const agents = {
   'https:': new https.Agent({ keepAlive: true, maxSockets: 16, timeout: 120000 }),

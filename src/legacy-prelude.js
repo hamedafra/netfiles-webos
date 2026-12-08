@@ -18,6 +18,23 @@ if (process.env.NF_SIMULATE_OLD_NODE) {
   B.prototype.subarray = undefined; B.prototype.indexOf = undefined; B.prototype.lastIndexOf = undefined; B.prototype.includes = undefined;
 }
 
+// 'latin1' arrived in Node 6.4; older Node knows the same encoding as 'binary'.
+if (!B.isEncoding('latin1')) {
+  var enc1 = function (e) { return typeof e === 'string' && e.toLowerCase() === 'latin1' ? 'binary' : e; };
+  var makeOrig = make;
+  make = function (a, b) { return makeOrig(a, enc1(b)); };
+  var P0 = B.prototype;
+  var toStr = P0.toString, wr = P0.write, isEnc = B.isEncoding, byteLen = B.byteLength, fill0 = P0.fill;
+  P0.toString = function (e, s, end) { return toStr.call(this, enc1(e), s, end); };
+  P0.write = function (str, a, b, c) {
+    // write(string, [offset], [length], [encoding]): the encoding can be any of the later arguments.
+    return wr.call(this, str, enc1(a), enc1(b), enc1(c));
+  };
+  P0.fill = function (v, a, b, e) { return fill0.call(this, v, a, b, enc1(e)); };
+  B.isEncoding = function (e) { return isEnc.call(B, enc1(e)); };
+  B.byteLength = function (s, e) { return byteLen.call(B, s, enc1(e)); };
+}
+
 if (typeof B.alloc !== 'function') {
   B.alloc = function (size, fill, enc) {
     var b = make(size);
@@ -101,7 +118,10 @@ function wrap(name, methods) {
       if (typeof opts.destroy === 'function') this._destroy = opts.destroy;
     }
   }
-  util.inherits(Wrapped, Orig);
+  // Same prototype as the original, not a subclass: Node 0.12's Writable checks
+  // `this instanceof stream.Duplex`, and sockets built from the original class
+  // (net loaded before this file, as webOS's service runner does) must still pass.
+  Wrapped.prototype = Orig.prototype;
   Object.keys(Orig).forEach(function (k) { Wrapped[k] = Orig[k]; });
   if (typeof Wrapped.prototype.destroy !== 'function') Wrapped.prototype.destroy = destroy;
   Wrapped.__nfWrapped = true;

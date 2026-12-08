@@ -6,7 +6,6 @@
 const http = require('http');
 const https = require('https');
 const { Readable } = require('stream');
-const { URL } = require('url');
 const { TokenManager } = require('../cloud/oauth');
 const { request, fail } = require('../cloud/http');
 

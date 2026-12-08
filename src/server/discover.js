@@ -65,7 +65,8 @@ function nbstat(host, timeout) {
       } catch (e) { /* malformed */ }
       finish(null);
     });
-    sock.send(q, 137, host, () => {});
+    // Long form: Node 0.12 (webOS 4) has no send(buf, port, host).
+    sock.send(q, 0, q.length, 137, host, () => {});
   });
 }
 
@@ -94,7 +95,7 @@ function mdnsName(host, timeout) {
       const match = /([\x01-\x3f])([A-Za-z0-9-]{1,63})\x05local/.exec(s);
       finish(match ? match[2] : null);
     });
-    sock.send(q, 5353, host, () => {});
+    sock.send(q, 0, q.length, 5353, host, () => {});
   });
 }
 

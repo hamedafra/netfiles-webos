@@ -7,7 +7,6 @@ const https = require('https');
 const dgram = require('dgram');
 const os = require('os');
 const { Readable } = require('stream');
-const { URL } = require('url');
 
 const CDS = 'urn:schemas-upnp-org:service:ContentDirectory:1';
 const MEDIA_SERVER = 'urn:schemas-upnp-org:device:MediaServer:1';

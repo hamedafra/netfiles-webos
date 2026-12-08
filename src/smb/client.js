@@ -385,7 +385,7 @@ class SMBClient {
     opts = opts || {};
     const self = this;
     const parallel = opts.parallel || 4;
-    let handle = null, pos = opts.start || 0, end = opts.end, inflight = [], destroyed = false;
+    let handle = null, pos = opts.start || 0, end = opts.end, inflight = [], destroyed = false, ended = false;
     const stream = new Readable({
       highWaterMark: 4 * 1048576,
       read() {
@@ -399,9 +399,19 @@ class SMBClient {
         cb(err);
       },
     });
+    // End of data: close the file now. Only Node 14+ destroys a stream by itself
+    // after its end (autoDestroy); on the older Node of webOS 4-23 the SMB handle
+    // would stay open, and the file could then not be deleted.
+    const finish = () => {
+      ended = true;
+      const h = handle;
+      handle = null;
+      if (h) h.close().catch(() => {});
+      stream.push(null);
+    };
     let pumping = false;
     async function pump() {
-      if (pumping || destroyed) return;
+      if (pumping || destroyed || ended) return;
       pumping = true;
       try {
         if (!handle) {
@@ -418,10 +428,10 @@ class SMBClient {
             inflight.push(p);
             pos += n;
           }
-          if (!inflight.length) { stream.push(null); return; }
+          if (!inflight.length) { finish(); return; }
           const data = await inflight.shift();
           if (destroyed) return;
-          if (!data.length) { stream.push(null); return; }
+          if (!data.length) { finish(); return; }
           if (!stream.push(data)) return;
         }
       } finally {

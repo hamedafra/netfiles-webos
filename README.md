@@ -140,7 +140,7 @@ Download `com.hamedafra.netfiles_<version>_all.ipk` from the [latest release](ht
      ```bash
      npm install -g @webos-tools/cli
      ares-setup-device            # add the TV (IP address and passphrase from the Developer Mode app)
-     ares-install -d <tv-name> com.hamedafra.netfiles_1.0.0_all.ipk
+     ares-install -d <tv-name> com.hamedafra.netfiles_1.0.1_all.ipk
      ```
 4. Open **Netfiles** from the TV's app list.
 

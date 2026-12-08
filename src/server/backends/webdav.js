@@ -5,7 +5,6 @@ const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
 const { Readable } = require('stream');
-const { URL } = require('url');
 
 const TIMEOUT = 60000; // waiting for response headers
 const IDLE = 120000; // idle keep-alive sockets are dropped after this

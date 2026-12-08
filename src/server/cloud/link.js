@@ -13,7 +13,6 @@
 const http = require('http');
 const os = require('os');
 const crypto = require('crypto');
-const { URL } = require('url');
 const { request, form } = require('./http');
 const oauth = require('./oauth');
 
