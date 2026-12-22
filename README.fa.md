@@ -128,7 +128,7 @@
 ```bash
 npm install -g @webos-tools/cli
 ares-setup-device            # add the TV (IP address and passphrase from the Developer Mode app)
-ares-install -d <tv-name> com.hamedafra.netfiles_1.0.1_all.ipk
+ares-install -d <tv-name> com.hamedafra.netfiles_1.0.2_all.ipk
 ```
 
 <div dir="rtl">
