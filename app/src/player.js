@@ -108,6 +108,7 @@ export function openPlayer(opts) {
   let osdVisible = true, osdTimer = null;
   let subBlob = null, currentSub = null, subDelay = 0, subEntries = [];
   // Embedded (in-file) subtitles: tracks of the current file, and what has been loaded.
+  let fileAudio = []; // audio tracks read from the file itself (names the TV does not give)
   let embSubs = [], embCache = {}, activeText = null, pgs = null, pgsShown = null, pgsRaf = 0;
   let pendingSeek = null, seekTimer = null, seekRepeat = 0;
   let curKey = '';
@@ -323,6 +324,7 @@ export function openPlayer(opts) {
     });
     embCache = {};
     embSubs = [];
+    fileAudio = [];
   }
 
   function embeddedLabel(tr, i) {
@@ -403,12 +405,26 @@ export function openPlayer(opts) {
     }
   }
 
+  // Track names stored in the file. They are paired with the TV's tracks by order,
+  // so they are used only when both lists agree (a TV may leave out a track it cannot play).
+  function audioNames(at) {
+    if (fileAudio.length !== at.length) return [];
+    for (let i = 0; i < at.length; i++) {
+      const a = langBase(at[i].language || ''), b = langBase(fileAudio[i].lang || '');
+      if (a && b && a !== 'und' && b !== 'und' && a !== b) return [];
+    }
+    return fileAudio.map((x) => (x.name || '').trim());
+  }
+
   async function audioMenu() {
     const at = media.audioTracks;
     if (!at || at.length < 2) { toast(t('oneAudioTrack')); return; }
     const items = [];
+    const names = audioNames(at);
     for (let i = 0; i < at.length; i++) {
-      items.push({ id: String(i), label: t('audioTrack') + ' ' + num(i + 1) + (at[i].language ? ' (' + at[i].language + ')' : '') + (at[i].label ? ' ' + at[i].label : ''), icon: 'audio', checked: at[i].enabled });
+      const lang = at[i].language ? ' (' + at[i].language + ')' : '';
+      const label = names[i] ? names[i] + lang : t('audioTrack') + ' ' + num(i + 1) + lang + (at[i].label ? ' ' + at[i].label : '');
+      items.push({ id: String(i), label, icon: 'audio', checked: at[i].enabled });
     }
     const r = await menu(t('audioTrack'), items);
     if (r === null) return;
@@ -458,6 +474,7 @@ export function openPlayer(opts) {
         const inFile = /\.(mkv|mk3d|webm|mp4|m4v|mov)$/i.test(entry.name) ? api.mediaTracks(opts.c, entry.path).then((r) => r.tracks, () => []) : Promise.resolve([]);
         Promise.all([siblings(dirOf(entry.path)), inFile]).then((res) => {
           if (playlist[index] !== entry) return;
+          fileAudio = res[1].filter((x) => x.type === 'audio');
           const c = subtitleCandidates(entry.name, res[0]);
           subEntries = c.all;
           embSubs = res[1].filter((x) => x.sub).map((x, i) => ({ track: x, name: embeddedLabel(x, i), forced: !!x.forced || isForcedName(x.name) }));
